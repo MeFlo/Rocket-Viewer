@@ -3,7 +3,7 @@ export const MAX_RECORDS = 192;
 export const MAX_BODY = 2 * 1024 * 1024;
 export const SOURCES = ['real', 'simulation'];
 export const PLAYER_SLOTS = ['spieler1', 'spieler2'];
-export const MATCH_TYPES = ['ranked', 'casual', 'turnier'];
+export const MATCH_TYPES = ['ranked', 'casual', 'turnier', 'training', 'freeplay'];
 export const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const MATCH_GUID = /^(?:[a-z0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
 
@@ -19,7 +19,7 @@ const vector = { X: numeric, Y: numeric, Z: numeric };
 const player = { PlayerSlot: slot, Participant: short, Shortcut: short, TeamNum: teamNumber };
 const lastTouch = { Player: player, Speed: numeric };
 const statsPlayer = {
-  ...player, Score: numeric, Goals: numeric, Shots: numeric, Assists: numeric, Saves: numeric,
+  ...player, bBot: boolean, Score: numeric, Goals: numeric, Shots: numeric, Assists: numeric, Saves: numeric,
   Touches: numeric, CarTouches: numeric, Demos: numeric, Loadout: [asset], Attacker: player,
 };
 const team = { Name: teamName, TeamNum: teamNumber, Score: numeric, ColorPrimary: color, ColorSecondary: color };

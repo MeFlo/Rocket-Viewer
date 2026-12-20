@@ -11,5 +11,6 @@
     <Compile Include="../RocketViewer.Desktop/LiveEventFeed.cs" Link="LiveEventFeed.cs"/>
     <Compile Include="../RocketViewer.Desktop/LiveMatchState.cs" Link="LiveMatchState.cs"/>
     <Compile Include="../RocketViewer.Desktop/ViewerClient.cs" Link="ViewerClient.cs"/>
+    <Compile Include="../RocketViewer.Desktop/RecentForm.cs" Link="RecentForm.cs"/>
   </ItemGroup>
 </Project>

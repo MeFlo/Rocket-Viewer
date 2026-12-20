@@ -21,6 +21,13 @@ internal sealed class Settings
     public bool LightTheme { get; set; }
     public bool FullScreen { get; set; }
     public bool AutomaticViews { get; set; } = true;
+    public bool OwnGoals {get;set;}=true;
+    public bool TeamGoals {get;set;}=true;
+    public bool AgainstGoals {get;set;}=true;
+    public bool OtherGoals {get;set;}
+    public bool StreakNotice {get;set;}
+    public bool RecordNotice {get;set;}
+    public bool PerformanceNotice {get;set;}
     public bool GoalNotice { get; set; } = true;
     public bool AutoStart { get; set; }
     public string Installation { get; set; } = "";

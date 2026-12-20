@@ -1,3 +1,4 @@
+import { setup,indexBatch } from './analysis.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
@@ -73,6 +74,7 @@ export async function migrate(pool) {
       `);
       await db.query('INSERT INTO schema_versions VALUES (2)');
     }
+    await setup(db);
     await db.query('COMMIT');
   } catch (error) {
     await db.query('ROLLBACK');
@@ -138,6 +140,7 @@ export async function persistBatch(pool, player, batch) {
       return known.rows[0]?.digest === digest;
     }
 
+    await indexBatch(db,player,batch);
     const feed = batch.records.flatMap((record, ordinal) =>
       record.matchGuid && feedEvents.has(record.event) ? [{
         ordinal, match_guid: record.matchGuid, at: record.at, event: record.event, data: record.data,
@@ -251,5 +254,9 @@ export async function databaseStatus(pool) {
     SELECT player, seen_at, seen_at > now() - interval '12 seconds' AS online
     FROM player_presence WHERE source = 'real' ORDER BY player
   `);
-  return { ...rows[0], recordings: recordings.rows, players: players.rows };
+  const usage = await pool.query(`
+    SELECT source, player, sum(octet_length(payload))::text AS bytes
+    FROM capture_batches GROUP BY source,player ORDER BY source,player
+  `);
+  return { ...rows[0], recordings: recordings.rows, players: players.rows, usage:usage.rows };
 }

@@ -1,3 +1,4 @@
+import { report,rebuild } from './analysis.mjs';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { statistics } from './statistics.mjs';
@@ -61,6 +62,18 @@ async function batchBody(req) {
 
 export function apiServer(pool, { tokens, adminToken }) {
   let ingesting = 0;
+  let rebuilding = false, processed=0, failed=false;
+  function refresh(force=false) {
+    if (rebuilding) return;
+    rebuilding = true;
+    processed=0;
+    failed=false;
+    rebuild(pool,n=>{processed+=n;},force).catch(()=>{
+      failed=true;
+      console.error('Analyse konnte nicht aktualisiert werden.');
+    }).finally(()=>{ rebuilding=false; });
+  }
+  refresh();
   return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     const closeWith = (code, error) => {
       res.setHeader('connection', 'close');
@@ -78,16 +91,30 @@ export function apiServer(pool, { tokens, adminToken }) {
       if (req.method === 'GET' && url.pathname === '/admin/admin-ui.mjs') {
         return adminAsset(res, 'text/javascript; charset=utf-8', adminScript);
       }
+      if (req.method === 'POST' && url.pathname === '/admin/rebuild') {
+        if (!hasToken(req.headers.authorization,adminToken)) return closeWith(401,'Anmeldung erforderlich.');
+        if (!rebuilding) refresh(true);
+        return json(res,202,{rebuilding:true});
+      }
       if (req.method === 'GET' && url.pathname === '/admin/status') {
         if (!hasToken(req.headers.authorization, adminToken)) return closeWith(401, 'Anmeldung erforderlich.');
-        return json(res, 200, { version: VERSION, active_uploads: ingesting, ...(await databaseStatus(pool)) });
+        return json(res, 200, { version: VERSION, rebuilding, processed, failed, active_uploads: ingesting, ...(await databaseStatus(pool)) });
       }
       const player = PLAYER_SLOTS.find(key => hasToken(req.headers.authorization, tokens[key]));
       if (!player) return closeWith(401, 'Anmeldung erforderlich.');
       const source = url.searchParams.get('source');
       if (req.method === 'GET' && url.pathname === '/api/version') return json(res, 200, { version: VERSION });
+      if (req.method === 'GET' && url.pathname === '/api/analysis' && SOURCES.includes(source)) {
+        const offset = Number(url.searchParams.get('offset'));
+        if (!Number.isSafeInteger(offset)||offset<0) return closeWith(400,'Ungültige Seite.');
+        return json(res,200,await report(pool,source,offset));
+      }
       if (req.method === 'GET' && url.pathname === '/api/live' && SOURCES.includes(source)) {
         return json(res, 200, { players: await live(pool, source, player) });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/performance' && SOURCES.includes(source)) {
+        const {totals}=await statistics(pool,source,null,null);
+        return json(res,200,{totals});
       }
       if (req.method === 'GET' && url.pathname === '/api/statistics' && SOURCES.includes(source)) {
         const period = url.searchParams.get('days') ?? '30';

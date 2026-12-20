@@ -63,6 +63,17 @@ JsonObject Packet(string kind, int playlist = 2, int target = 1) => new()
     }
 };
 
+var practice = Packet("UpdateState",991);
+practice["Data"]!.AsObject().Remove("MatchGuid");
+Require(capture.Parse(practice,session)==null,"Unbekannte Aktivität ohne GUID erfasst.");
+settings.VerifiedPlaylists[991]="training";
+var firstPractice=capture.Parse(practice,session);
+Require(firstPractice?.MatchType=="training" && Guid.TryParse(firstPractice.MatchGuid,out _),"Trainings-ID fehlt.");
+Require(capture.Parse(practice,session)?.MatchGuid==firstPractice!.MatchGuid,"Training wurde zerteilt.");
+Require(capture.Parse(practice,Guid.NewGuid().ToString())?.MatchGuid!=firstPractice.MatchGuid,"Training über Sessiongrenze vermischt.");
+var bots=Packet("UpdateState");
+bots["Data"]!["Players"]![1]!["bBot"]=true;
+Require(capture.Parse(bots,session)==null,"Nur Bots erkannt.");
 Require(capture.Parse(Packet("UpdateState", 6), session) is null, "Privates Match wurde erfasst.");
 Require(capture.Parse(Packet("UpdateState", 34), session)?.MatchType == "turnier", "Offizielle Turnier-Playlist fehlt.");
 Require(capture.Parse(Packet("UpdateState", 22), session) is null, "Ungeprüftes benutzerdefiniertes Turnier wurde erfasst.");
@@ -138,6 +149,25 @@ viewport.Update(withScore with { MatchGuid = Guid.NewGuid().ToString(), Data = n
 Require(LiveMatchState.TeamScore(viewport.Snapshot!.Data, 0) is null, "Der Spielstand wurde ins nächste Match übernommen.");
 Require(!JsonSerializer.Serialize(withScore with { OwnDisplayName = "privater Anzeigename" }, Settings.Json).Contains("privater Anzeigename"),
     "Der lokale Anzeigename wurde für den Upload serialisiert.");
+var history=new JsonArray();
+foreach(int winner in new[]{0,1,-1,0,0,1}){
+    var sources=new JsonArray();
+    for(int i=0;i<2;i++){
+        string slot="spieler"+(i+1);
+        sources.Add(new JsonObject{["player"]=slot,["type"]="ranked",["ended"]="end",["winner"]=winner,
+            ["state"]=new JsonObject{["Players"]=new JsonArray(new JsonObject{["PlayerSlot"]=slot,["TeamNum"]=i})}});
+    }
+    history.Add(new JsonObject{["recordings"]=sources});
+}
+Require(RecentForm.Capacity(630)>5 && RecentForm.Capacity(1800)==30,"Formbreite falsch.");
+var summary=JsonSerializer.SerializeToNode(RecentForm.Row(history,"spieler1","Test",12))!;
+Require(summary["Cells"]!.AsArray().Count==12 && summary["Rate"]!.ToString()=="60 %" && summary["Streak"]!.ToString()=="1 S" && summary["Goals"]!.ToString()=="–","Formstatistik falsch.");
+var form=RecentForm.For(history,"spieler1");
+Require(string.Concat(form.Select(c=>c.Code))=="SS?NS" && form.Last().Latest,"Form ist falsch sortiert.");
+Require(string.Concat(RecentForm.For(history,"spieler2").Select(c=>c.Code))=="NN?SN","Duell falsch gewertet.");
+history[0]!["recordings"]![1]!["winner"]=1;
+Require(RecentForm.For(history,"spieler1").Last().Code=="?","Widersprüchliches Ergebnis gewertet.");
+Require(RecentForm.For(new JsonArray(),"spieler1").All(c=>c.Code=="–"&&!c.Latest),"Leere Form falsch.");
 await server.StartAsync();
 settings.Server = server.Urls.Single();
 string directory = Path.Combine(Path.GetTempPath(), "RocketViewer-native-check-" + Guid.NewGuid().ToString("N"));

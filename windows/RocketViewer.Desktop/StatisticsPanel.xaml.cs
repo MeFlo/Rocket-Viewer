@@ -99,6 +99,7 @@ public partial class StatisticsPanel : UserControl
         finally { if (ReferenceEquals(_request, request)) _request = null; }
     }
 
+    private readonly WidgetBoard _tiles=new("statistik");
     private void Render(bool reset)
     {
         string key = SelectedValue(Metric, "goals"), players = SelectedValue(Players, "both");
@@ -128,6 +129,13 @@ public partial class StatisticsPanel : UserControl
                 Format(ReadMetric(first, id)) + " / " + Format(Number(first, id + "_median")),
                 Format(ReadMetric(second, id)) + " / " + Format(Number(second, id + "_median"))));
         Comparison.ItemsSource = comparison;
+        if(MetricTiles.Children.Count==0)MetricTiles.Children.Add(_tiles);
+        var content=new Dictionary<string,string>();
+        foreach(var item in comparison){
+            content["1 · "+item.Label]=item.First;
+            content["2 · "+item.Label]=item.Second;
+        }
+        _tiles.Update("Statistik",content,"1 · Matches","1 · Siegquote","2 · Matches","2 · Siegquote");
     }
 
     private static double? Number(JsonObject? row, string property)
@@ -169,6 +177,7 @@ public partial class StatisticsPanel : UserControl
             foreach (var recording in recordings.OfType<JsonObject>())
             {
                 if (GameCapture.Str(recording, "player") is not string player ||
+                    GameCapture.Str(recording,"type") is "freeplay" or "training" ||
                     (!string.IsNullOrEmpty(category) && GameCapture.Str(recording, "type") != category) ||
                     !DateTimeOffset.TryParse(GameCapture.Str(recording, "ended") ?? GameCapture.Str(recording, "left"),
                         CultureInfo.InvariantCulture, DateTimeStyles.None, out var end) || end < cutoff) continue;

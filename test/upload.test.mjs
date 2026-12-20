@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { apiServer } from '../src/http-api.mjs';
+import { rebuild } from '../src/analysis.mjs';
 import { migrate } from '../src/store.mjs';
 
 test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame Matches einmal', async t => {
@@ -97,6 +98,13 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
     { at, sessionId, matchGuid, matchType: 'ranked', event: 'MatchEnded', data: { WinnerTeamNum: 0 } },
   ] };
   assert.equal((await request('/api/batches', tokens.spieler2, ended)).status, 200);
+  const analysis = await (await request('/api/analysis?source=real',tokens.spieler1)).json();
+  assert.equal(analysis.matches.length,2);
+  assert.equal(analysis.matches[1].result,'Sieg');
+  assert.equal(analysis.matches[0].result,'Offen');
+  assert.equal(analysis.matches[1].events.length,2);
+  assert.equal(analysis.sessions.length,2);
+  assert.equal((await request('/api/analysis?source=real&offset=-1',tokens.spieler1)).status,400);
   const response = await request('/api/statistics?source=real&days=all&category=ranked', tokens.spieler1);
   assert.equal(response.status, 200);
   const stats = await response.json();
@@ -105,5 +113,18 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(stats.totals[0].goals_median, 2);
   assert.equal(stats.totals[0].demolitions, null);
   assert.equal(stats.days[0].shots, 4);
+  assert.equal(stats.totals[0].streak,1);
+  const practice={...ended,id:randomUUID(),records:ended.records.map(r=>({...r,matchGuid:sessionId,matchType:'training'}))};
+  assert.equal((await request('/api/batches',tokens.spieler2,practice)).status,200);
+  const performance=await (await request('/api/performance?source=real',tokens.spieler1)).json();
+  assert.equal(performance.totals[0].matches,1);
+  assert.equal(performance.totals[0].best_goals,2);
+  assert.equal((await request('/admin/rebuild',tokens.spieler1,{})).status,401);
+  await pool.query('DELETE FROM analysis_index');
+  await rebuild(pool);
+  const restored=await (await request('/api/analysis?source=real',tokens.spieler1)).json();
+  assert.equal(restored.matches.length,3);
+  assert.equal(restored.matches.find(m=>m.category==='ranked' && m.player==='spieler2').events.length,2);
+  assert.equal(restored.matches.filter(m=>m.category==='training').length,1);
   assert.equal((await request('/api/statistics?source=real&days=-1', tokens.spieler1)).status, 400);
 });

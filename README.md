@@ -60,12 +60,12 @@ Verwendet wird der lokale WebSocket aus der [offiziellen Stats-API-Dokumentation
 
 ## Daten und Grenzen des Entwicklungsstands
 
-- Die Erfassung verlangt eine gültige Match-GUID, eine bestätigte Playlist, das eigene Konto im Teilnehmerfeld und das Fehlen bekannter Zuschauersignale. Daten aus unbekannten Playlists, geladenen Replays sowie Aktivitäten ohne Match-GUID bleiben derzeit außen vor. Training, Freeplay, Bot-Klassifikation und zuverlässige Moduserkennung sind separat zu validieren.
+- Reguläre Spiele benötigen eine bestätigte Playlist, Match-GUID und eigene Teilnahme. Die native App kann für ausdrücklich bestätigtes Training und Freeplay eine lokale GUID vergeben. Die tatsächlichen Signale und Playlist-IDs müssen im Spiel geprüft werden.
 - Vor der dauerhaften Speicherung erfolgt eine feldgenaue Projektion. Direkte Spieleridentifikatoren werden durch Spielerslots und matchlokale Teilnehmernummern ersetzt. Unbekannte Felder bleiben bis zur Prüfung ungespeichert.
 - SQLite behält die Uploads unter `%LOCALAPPDATA%\RocketViewer`. Der Server speichert die bereinigten Pakete gzip-komprimiert. Eine wiederholte Übertragung derselben bestätigten Paket-ID erzeugt keine weiteren Aufzeichnungen. Pro Match-GUID können beide Spieler ihre jeweilige Quelle behalten.
 - Die Windows-Prozesskennung besteht aus PID und Startzeit. Nach einem Client-Neustart kann dieselbe noch laufende Spielsession fortgesetzt werden. Bekannte Verbindungsunterbrechungen bleiben als Erfassungslücken in den Rohdaten erhalten.
 - Die lokale Live-Ansicht wird aus direkt empfangenen Paketen aktualisiert. Der zweite Client sieht den über den Server verteilten Stand mit Aktualitätsanzeige. Ende-zu-Ende-Latenz und Speicherbedarf müssen mit einer realen Raspberry-Pi-Installation und echten Matchdaten gemessen werden.
-- Die Server-API stellt versionierte Uploads, aktuelle Zustände, die letzten 30 Match-GUIDs mit ihren Quellen und einen getrennten Admin-Status bereit. Offen sind die native Windows-Oberfläche mit Tray und Autostart, Widgetprofile und Toranimation, vollständige Match- und Sessionauswertungen, Admin-Datenverwaltung sowie Replay-Import und die weiteren Prioritäten der Spezifikation.
+- Die Schnellansicht umfasst 30 Matches. Die neue Analyse lädt die Historie in Seiten zu 50 Matches. Der Server baut dafür beim Start fehlende Analyseindizes aus den bereinigten Paketen auf. Im Adminbereich kann die Berechnung erneut angestoßen werden. Während des Aufbaus können Detaildaten fehlen.
 
 ## Native Windows-App
 

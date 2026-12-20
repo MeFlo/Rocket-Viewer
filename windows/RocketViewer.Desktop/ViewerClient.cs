@@ -13,7 +13,7 @@ namespace RocketViewer;
 
 internal sealed record SpoolBatch(string Id, int Version, string Source, IReadOnlyList<CaptureRecord> Records);
 internal sealed record GameSession(string Id, DateTime ProcessStarted, string LastSeen);
-internal sealed record ClientStatus(string Local, string Server, int Packets, long Pending, string? Error = null, string? CaptureDecision = null);
+internal sealed record ClientStatus(string Local, string Server, int Packets, long Pending,long Bytes,long Sent, string? Error = null, string? CaptureDecision = null);
 
 internal sealed class ViewerClient(Settings settings, bool simulation, string? storageRoot = null)
 {
@@ -25,7 +25,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
     private string _local = "Suche Rocket League …", _server = "Verbinde …";
     private string? _error;
     private long _packets;
-    private long _rate;
+    private long _rate,_sent;
     private int _ordinal;
     private long _lastFlush;
     private bool _simulateOffline;
@@ -33,6 +33,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
     internal bool ToggleOffline() => _simulateOffline = !_simulateOffline;
 
     internal event Action<CaptureRecord>? Recorded;
+    internal event Action<JsonArray>? Performance;
     internal event Action<JsonArray>? Matches;
     internal event Action<JsonArray>? Live;
     internal event Action<ClientStatus>? Status;
@@ -253,7 +254,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
         };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
         bool checkedVersion = false;
-        long lastLive = -10000, lastMatches = -10000;
+        long lastLive = -10000, lastMatches = -10000, lastPerformance = -60000;
         while (!token.IsCancellationRequested)
         {
             try
@@ -268,7 +269,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                     checkedVersion = true;
                 }
                 foreach (string file in BatchFiles().Take(5))
-                    await Upload(http, file, token);
+                    { await Upload(http, file, token); Interlocked.Increment(ref _sent); }
                 long now = Environment.TickCount64;
                 if (now - lastLive > 650)
                 {
@@ -279,6 +280,11 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                 {
                     if ((await Get(http, $"api/matches?source={_source}", token))?["matches"] is JsonArray matches) Matches?.Invoke(matches);
                     lastMatches = now;
+                }
+                if (Performance != null && now-lastPerformance>=60000)
+                {
+                    lastPerformance=now;
+                    _=ReadPerformance(token);
                 }
                 _server = "Verbunden";
                 _error = null;
@@ -301,6 +307,15 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
         }
     }
 
+    private async Task ReadPerformance(CancellationToken token)
+    {
+        try {
+            using var api=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){
+                BaseAddress=new Uri(settings.Server.TrimEnd('/')+"/"),Timeout=TimeSpan.FromSeconds(10)};
+            api.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",settings.Token);
+            if((await Get(api,$"api/performance?source={_source}",token))?["totals"] is JsonArray values)Performance?.Invoke(values);
+        } catch(Exception e) when(e is HttpRequestException or JsonException or OperationCanceledException){}
+    }
     private IEnumerable<string> BatchFiles() =>
         Directory.EnumerateFiles(_scope, "*.batch").OrderBy(Path.GetFileName, StringComparer.Ordinal);
 
@@ -334,8 +349,13 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
         {
             await Task.Delay(1000, token);
             long packets = Interlocked.Read(ref _packets);
-            long pending = BatchFiles().Count();
-            Status?.Invoke(new ClientStatus(_local, _server, (int)(packets - _rate), pending, _error, simulation ? null : _capture.Decision));
+            long pending=0,bytes=0;
+            try {
+                foreach(var f in new DirectoryInfo(_scope).EnumerateFiles("*.batch")){pending++;bytes+=f.Length;}
+                if(new DriveInfo(Path.GetPathRoot(_scope)!).AvailableFreeSpace<1024L*1024*1024)
+                    _error="Weniger als 1 GiB lokaler Speicher frei.";
+            }catch(IOException){_error="Puffergröße vorübergehend unbekannt.";}
+            Status?.Invoke(new ClientStatus(_local, _server, (int)(packets - _rate), pending,bytes,Interlocked.Read(ref _sent), _error, simulation ? null : _capture.Decision));
             _rate = packets;
         }
     }

@@ -48,6 +48,7 @@
         <p class="muted">Serververwaltung</p>
       </div>
       <div id="actions" class="actions" hidden>
+        <button id="rebuild" type="button">Analyse neu berechnen</button>
         <button id="refresh" type="button">Aktualisieren</button>
         <button id="logout" type="button">Abmelden</button>
       </div>
@@ -77,6 +78,7 @@
       </section>
       <section class="card wide" aria-labelledby="records-title">
         <h2 id="records-title">Aufzeichnungen</h2>
+        <p id="usage" class="muted"></p>
         <table>
           <thead><tr><th>Quelle</th><th>Matches</th><th>Sessions</th></tr></thead>
           <tbody id="records"></tbody>

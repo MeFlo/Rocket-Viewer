@@ -22,7 +22,7 @@ export async function statistics(pool, source, days, category) {
       SELECT *,
         COALESCE(ended_at, left_at) AS finished_at
       FROM match_sources
-      WHERE source = $1 AND ($3::text IS NULL OR match_type = $3)
+      WHERE source = $1 AND match_type NOT IN ('training','freeplay') AND ($3::text IS NULL OR match_type = $3)
         AND COALESCE(ended_at, left_at) IS NOT NULL
         AND ($2::int IS NULL OR COALESCE(ended_at, left_at) >= now() - $2::int * interval '1 day')
     ), settled AS (
@@ -32,7 +32,7 @@ export async function statistics(pool, source, days, category) {
         AND match_guid IN (SELECT match_guid FROM included)
       GROUP BY match_guid
     ), outcomes AS (
-      SELECT m.player, m.finished_at, settled.winner,
+      SELECT m.player, m.match_guid, m.finished_at, settled.winner,
         CASE WHEN p.personal ->> 'TeamNum' IN ('0', '1') THEN (p.personal ->> 'TeamNum')::smallint END AS team,
         ${values.join(', ')}
       FROM included m
@@ -44,6 +44,9 @@ export async function statistics(pool, source, days, category) {
       ) p ON true
     )
     SELECT player, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+      max(goals) AS best_goals,
+      (array_agg(match_guid ORDER BY finished_at DESC,match_guid))[1] AS latest,
+      coalesce(array_position(array_agg((team=winner) IS TRUE ORDER BY finished_at DESC,match_guid),false)-1,count(*)::int) AS streak,
       count(*)::int AS matches,
       count(*) FILTER (WHERE team = winner)::int AS wins,
       count(*) FILTER (WHERE team <> winner)::int AS losses,

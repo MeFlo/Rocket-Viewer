@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private bool _shutdown, _navigationLock, _manualNavigation, _simulation, _switching;
     private long _lastLiveRedraw;
     private string? _activeMatch;
+    private JsonArray _performance=new();
     private string _serverStatus = "";
 
     public MainWindow(bool background)
@@ -109,6 +110,13 @@ public partial class MainWindow : Window
         Fullscreen.IsChecked = _settings.FullScreen;
         AutoStart.IsChecked = _settings.AutoStart;
         AutoViews.IsChecked = _settings.AutomaticViews;
+        OwnGoals.IsChecked=_settings.OwnGoals;
+        TeamGoals.IsChecked=_settings.TeamGoals;
+        AgainstGoals.IsChecked=_settings.AgainstGoals;
+        OtherGoals.IsChecked=_settings.OtherGoals;
+        StreakNotice.IsChecked=_settings.StreakNotice;
+        RecordNotice.IsChecked=_settings.RecordNotice;
+        PerformanceNotice.IsChecked=_settings.PerformanceNotice;
         GoalAlerts.IsChecked = _settings.GoalNotice;
         ApplyAppearance();
     }
@@ -137,8 +145,8 @@ public partial class MainWindow : Window
         {
             string[] parts = line.Split('=', StringSplitOptions.TrimEntries);
             if (parts.Length != 2 || !int.TryParse(parts[0], out int id) || id < 1 || id == 6 ||
-                parts[1] is not ("ranked" or "casual" or "turnier"))
-                throw new InvalidDataException("Playlist erwartet als ID=casual, ID=ranked oder ID=turnier. Private Matches bleiben gesperrt.");
+                parts[1] is not ("ranked" or "casual" or "turnier" or "training" or "freeplay"))
+                throw new InvalidDataException("Playlist erwartet als ID=casual, ID=ranked , ID=turnier, ID=training oder ID=freeplay. Private Matches bleiben gesperrt.");
             playlists[id] = parts[1];
         }
         return new Settings
@@ -148,6 +156,10 @@ public partial class MainWindow : Window
             VerifiedPlaylists = playlists, GamePort = _settings.GamePort, Installation = InstallPath.Text.Trim(),
             LightTheme = LightMode.IsChecked == true, FullScreen = Fullscreen.IsChecked == true,
             AutoStart = AutoStart.IsChecked == true, AutomaticViews = AutoViews.IsChecked == true,
+            OwnGoals=OwnGoals.IsChecked==true,TeamGoals=TeamGoals.IsChecked==true,
+            AgainstGoals=AgainstGoals.IsChecked==true,OtherGoals=OtherGoals.IsChecked==true,
+            StreakNotice=StreakNotice.IsChecked==true,RecordNotice=RecordNotice.IsChecked==true,
+            PerformanceNotice=PerformanceNotice.IsChecked==true,
             GoalNotice = GoalAlerts.IsChecked == true
         };
     }
@@ -304,6 +316,7 @@ public partial class MainWindow : Window
         {
             await StopClient();
             _simulation = simulation;
+            _seenGoals.Clear(); _lastTouch=null; _remoteGoal=false; GoalCard.Visibility=Visibility.Collapsed;
             SimulationButton.Content = simulation ? "Simulation beenden" : "Simulation starten";
             OfflineButton.IsEnabled = simulation;
             OfflineButton.Content = "Serverausfall simulieren";
@@ -312,6 +325,7 @@ public partial class MainWindow : Window
                 Diagnostics.Text = invalid;
                 return;
             }
+            Reports.Configure(_settings,simulation);
             _ownMatch.Reset();
             _serverOwn = null;
             _other = null;
@@ -336,6 +350,8 @@ public partial class MainWindow : Window
                 Interlocked.Exchange(ref _lastLiveRedraw, now);
                 Dispatcher.BeginInvoke(() => { if (_client == client) RecordArrived(record); });
             };
+            _performance=new();
+            client.Performance+=rows=>Dispatcher.BeginInvoke(()=>{if(_client==client)_performance=rows;});
             client.Status += status => Dispatcher.BeginInvoke(() => { if (_client == client) DrawStatus(status); });
             client.Live += data => Dispatcher.BeginInvoke(() => { if (_client == client) DrawRemote(data); });
             client.Matches += matches => Dispatcher.BeginInvoke(() => { if (_client == client) { _recent = matches; ApplyHistory(); } });
@@ -383,14 +399,23 @@ public partial class MainWindow : Window
             case "MatchDestroyed":
             case "MatchEnded":
                 if (_activeMatch != record.MatchGuid) break;
+                if(record.Event=="MatchEnded" && record.MatchType is not ("training" or "freeplay"))NotifyResult(record);
                 _ownMatch.End(record.MatchGuid, record.Event == "MatchEnded");
                 _activeMatch = null;
-                if (IsVisible && _settings.AutomaticViews && !_manualNavigation) Select(HistoryTab);
+                _lastTouch=null;
+                if (IsVisible && _settings.AutomaticViews && !_manualNavigation) {Select(AnalysisTab);Reports.Open(record.MatchGuid);}
                 break;
             case "SessionEnded":
                 _ownMatch.SessionEnded();
                 _activeMatch = null;
-                if (IsVisible && _settings.AutomaticViews) Select(HomeTab);
+                _manualNavigation=false;
+                if (IsVisible && _settings.AutomaticViews) {Select(AnalysisTab);Reports.Open(session:record.SessionId);}
+                break;
+            case "BallHit":
+                _lastTouch=record;
+                break;
+            case "RoundStarted":
+                _lastTouch=null;
                 break;
             case "GoalScored" when _settings.GoalNotice:
                 ShowGoal(record);
@@ -399,13 +424,41 @@ public partial class MainWindow : Window
         DrawLive();
     }
 
-    private void ShowGoal(CaptureRecord record)
+    private JsonObject? Baseline(string slot)=>_performance.OfType<JsonObject>().FirstOrDefault(p=>GameCapture.Str(p,"player")==slot);
+    private void NotifyResult(CaptureRecord record)
+    {
+        if(_simulation)return;
+        var player=FindPlayer(_own?.Data,_settings.Player);
+        var baseline=Baseline(_settings.Player);
+        var messages=new List<string>();
+        if(GameCapture.Integer(player,"Goals") is int goals){
+            if(_settings.PerformanceNotice && goals>=3)messages.Add($"Hattrick · {goals} Tore");
+            if(_settings.RecordNotice && GameCapture.Integer(baseline,"best_goals") is int best && goals>best &&
+                GameCapture.Str(baseline,"latest")!=record.MatchGuid)messages.Add($"Neuer Torrekord · {goals}");
+        }
+        if(_settings.StreakNotice && GameCapture.Integer(player,"TeamNum") is 0 or 1 &&
+            GameCapture.Integer(player,"TeamNum")==GameCapture.Integer(record.Data,"WinnerTeamNum") &&
+            GameCapture.Integer(baseline,"streak") is int run && run>=2 && GameCapture.Str(baseline,"latest")!=record.MatchGuid)
+            messages.Add($"{run+1} Siege in Folge");
+        if(messages.Count!=0)_tray.ShowBalloonTip(5000,"Rocket Viewer",string.Join(Environment.NewLine,messages),Forms.ToolTipIcon.Info);
+    }
+    private CaptureRecord? _lastTouch;
+    private readonly HashSet<string> _seenGoals=new();
+    private bool _remoteGoal;
+    private void ShowGoal(CaptureRecord record,bool remote=false)
     {
         var scorer = record.Data["Scorer"] as JsonObject;
-        string player = GoalPlayer(scorer);
+        int? own=GameCapture.Integer(FindPlayer(_own?.Data,_settings.Player),"TeamNum");
+        int? team=GameCapture.Integer(scorer,"TeamNum");
+        bool mine=GameCapture.Str(scorer,"PlayerSlot")==_settings.Player;
+        if(!remote && !(mine?_settings.OwnGoals:team!=null&&own!=null?(team==own?_settings.TeamGoals:_settings.AgainstGoals):_settings.TeamGoals&&_settings.AgainstGoals))return;
+        _remoteGoal=remote;
+        var state=remote?_other?["state"] as JsonObject:_own?.Data;
+        string player = (remote?"Anderes Match · ":"")+GoalPlayer(scorer);
+        DrawGoalMap(record,remote,scorer);
         string speed = record.Data["GoalSpeed"] is JsonValue value && value.TryGetValue<double>(out double raw)
             ? $" · {raw * 0.036:0} km/h" : "";
-        var game = _own?.Data["Game"] as JsonObject;
+        var game = state?["Game"] as JsonObject;
         int? time = GameCapture.Integer(game, "TimeSeconds");
         string clock = time is >= 0 ? $" · {time.Value / 60}:{time.Value % 60:00}" : "";
         string assist = (record.Data["Assister"] as JsonObject) is { } assister &&
@@ -422,6 +475,35 @@ public partial class MainWindow : Window
         _goalTimer.Start();
     }
 
+    private void DrawGoalMap(CaptureRecord goal,bool remote,JsonObject? scorer)
+    {
+        GoalMap.Children.Clear();GoalMap.Visibility=Visibility.Collapsed;
+        static Point? Location(JsonNode? n){
+            if(n?["X"] is not JsonValue x||n["Y"] is not JsonValue y||
+                !x.TryGetValue<double>(out var a)||!y.TryGetValue<double>(out var b))return null;
+            return new Point(90+Math.Clamp(b/5120,-1,1)*84,49-Math.Clamp(a/4096,-1,1)*43);
+        }
+        if(Location(goal.Data["ImpactLocation"]) is not Point end)return;
+        GoalMap.Visibility=Visibility.Visible;
+        GoalMap.ToolTip="Schematische Feldansicht · keine Flugbahn";
+        void Dot(Point p,string brush){
+            var circle=new System.Windows.Shapes.Ellipse{Width=9,Height=9};
+            circle.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,brush);
+            Canvas.SetLeft(circle,p.X-4.5);Canvas.SetTop(circle,p.Y-4.5);GoalMap.Children.Add(circle);
+        }
+        if(!remote && _lastTouch is {} hit && hit.MatchGuid==goal.MatchGuid &&
+           hit.Data["Players"] is JsonArray {Count:1} players &&
+           GameCapture.Integer(scorer,"Participant") is int id && id==GameCapture.Integer(players[0] as JsonObject,"Participant") &&
+           id==GameCapture.Integer(goal.Data["BallLastTouch"]?["Player"] as JsonObject,"Participant") &&
+           Location(hit.Data["Ball"]?["Location"]) is Point start)
+        {
+            var line=new System.Windows.Shapes.Line{X1=start.X,Y1=start.Y,X2=end.X,Y2=end.Y,StrokeDashArray=new System.Windows.Media.DoubleCollection{3,3}};
+            line.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"Muted");
+            GoalMap.Children.Add(line);Dot(start,"Accent");
+        }
+        Dot(end,"SecondaryAccent");
+    }
+
     private string GoalPlayer(JsonObject? player) => GameCapture.Str(player, "PlayerSlot") switch
     {
         "spieler1" => _settings.NameFor("spieler1"), "spieler2" => _settings.NameFor("spieler2"),
@@ -433,7 +515,7 @@ public partial class MainWindow : Window
         _serverStatus = status.Server;
         HeaderStatus.Text = $"{(_simulation ? "Simulation" : "Rocket League")}   ·   {status.Local}   ·   Server: {status.Server}";
         Diagnostics.Text = $"{status.Local}\nServer: {status.Server}\n{status.Packets:N0} Pakete pro Sekunde\n" +
-            $"{status.Pending:N0} ausstehende Upload-Pakete\n{status.CaptureDecision}\n{status.Error}".TrimEnd();
+            $"{status.Pending:N0} ausstehende Upload-Pakete · {status.Bytes/1048576d:N2} MiB · {status.Sent:N0} bestätigt\n{status.CaptureDecision}\n{status.Error}".TrimEnd();
         DrawLive();
     }
 
@@ -519,6 +601,17 @@ public partial class MainWindow : Window
     {
         _serverOwn = data.OfType<JsonObject>().FirstOrDefault(p => GameCapture.Str(p, "player") == _settings.Player);
         _other = data.OfType<JsonObject>().FirstOrDefault(p => GameCapture.Str(p, "player") != _settings.Player);
+        if(_settings.GoalNotice && _settings.OtherGoals && GameCapture.Flag(_other,"inMatch") &&
+            GameCapture.Str(_other,"matchGuid") is string guid && guid!=_own?.MatchGuid && _other?["events"] is JsonArray events)
+        {
+            foreach(var goal in events.OfType<JsonObject>().Where(o=>GameCapture.Str(o,"event")=="GoalScored").Reverse())
+            {
+                if(GameCapture.Str(goal,"id") is not string key || !_seenGoals.Add(key) ||
+                    !DateTimeOffset.TryParse(GameCapture.Str(goal,"at"),out var when) || Math.Abs((DateTimeOffset.UtcNow-when).TotalSeconds)>5 ||
+                    goal["data"] is not JsonObject payload)continue;
+                ShowGoal(new CaptureRecord(when.ToString("O"),"","GoalScored",payload,guid),true);
+            }
+        }
         _remoteFeed = (_other?["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
             .Select(row => LiveEventFeed.From("remote-" + GameCapture.Str(row, "id"), GameCapture.Str(row, "at"),
                 GameCapture.Str(row, "event"), row["data"] as JsonObject, _settings.Player, "Anderes Match"))
@@ -547,10 +640,31 @@ public partial class MainWindow : Window
             ? ownTeam is not null && otherTeam is not null ? (ownTeam == otherTeam ? "Gemeinsames Teamspiel" : "Direktes Duell") : "Gemeinsames Match"
             : sameMatch ? "Gemeinsames Match · letzter Stand"
             : ownLive && active ? "Getrennte Matches" : ownLive || active ? "Ein Spieler im Match" : "Kein laufendes Match";
+        var widgets=new Dictionary<string,string>();
+        void ValuesFor(string slot, JsonObject? state)
+        {
+            string key=slot=="spieler1"?"1 · ":"2 · ";
+            var p=FindPlayer(state,slot);
+            foreach(var (field,title) in new[]{("Goals","Tore"),("Shots","Schüsse"),("Score","Punkte"),("Assists","Vorlagen"),("Saves","Paraden"),("Demos","Demos"),("Touches","Kontakte")})
+                widgets[key+title]=GameCapture.Integer(p,field)?.ToString()??"–";
+            var baseline=Baseline(slot);
+            widgets[key+"Siegesserie"]=GameCapture.Integer(baseline,"streak")?.ToString()??"–";
+            widgets[key+"Tore vs. Ø"]=GameCapture.Integer(p,"Goals") is int goals &&
+                GameCapture.Integer(baseline,"goals_samples") is int count && count>0 && baseline?["goals"] is JsonValue g && g.TryGetValue<double>(out var sum)
+                ?(goals-sum/count).ToString("+0.00;-0.00;0.00"):"–";
+            widgets[key+"Spielstand"]=state==null?"–":Score(state);
+            var game=state?["Game"] as JsonObject;
+            widgets[key+"Zeit"]=GameCapture.Integer(game,"TimeSeconds") is int time?(GameCapture.Flag(game,"bOvertime")?"+":"")+$"{time/60}:{time%60:00}":"–";
+            widgets[key+"Balltempo"]=game?["Ball"]?["Speed"] is JsonValue v && v.TryGetValue<double>(out var speed)?$"{speed*.036:0} km/h":"–";
+        }
+        ValuesFor(_settings.Player,ownState);
+        ValuesFor(otherSlot,active?otherState:null);
+        LiveBoard.Update(LiveRelation.Text,widgets,"1 · Punkte","1 · Kontakte","1 · Balltempo","2 · Punkte","2 · Kontakte","2 · Balltempo");
         DrawScoreboardLayout(sameMatch, ownLive, active, ownState, otherState);
         OpponentRun.Visibility = ownLive && _own?.OpponentRun is > 1 ? Visibility.Visible : Visibility.Collapsed;
         OpponentRun.Text = _own?.OpponentRun is int number ? $"Spiel {number} in Folge gegen dieselbe Gegnergruppe" : "";
-        GoalLiveScore.Text = ownState is not null ? $"Spielstand: {Score(ownState)}" : "";
+        var goalState=_remoteGoal?otherState:ownState;
+        GoalLiveScore.Text = goalState is not null ? $"Spielstand: {Score(goalState)}" : "";
         OwnPlayerTitle.Text = _settings.NameFor(_settings.Player);
         OtherPlayerTitle.Text = _settings.NameFor(otherSlot);
         OwnMatchStatus.Text = ownLive ? "Live" : ownState is null ? "Warte auf Matchdaten" : _ownMatch.Completed ? "Abgeschlossen" : "Letzter Stand";
@@ -605,13 +719,45 @@ public partial class MainWindow : Window
         return $"{LiveMatchState.TeamScore(data, 0)?.ToString("N0") ?? "–"} : {LiveMatchState.TeamScore(data, 1)?.ToString("N0") ?? "–"}";
     }
 
+    private readonly WidgetBoard _homeTiles=new("start");
+    private void AnalyzeMatch(object sender,System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if(History.SelectedItem is not MatchRow match)return;
+        Select(AnalysisTab);Reports.Open(match.Id);
+    }
+
+    private int _formCount;
+    private void FormSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if(RecentForm.Capacity(e.NewSize.Width)!=_formCount) UpdateForm();
+    }
+
+    private void UpdateForm()
+    {
+        _formCount=RecentForm.Capacity(FormTable.ActualWidth);
+        FormTitle.Text=$"Letzte {_formCount} · neuestes rechts";
+        FormTable.ItemsSource=Settings.Slots.Select(slot=>
+            RecentForm.Row(_recent,slot,_settings.NameFor(slot),_formCount)).ToArray();
+    }
+
     private void ApplyHistory()
     {
         if (History is null || Analytics is null || HomeMatch is null) return;
+        UpdateForm();
         var rows = _recent.OfType<JsonObject>().Select(MatchRow.From).ToArray();
         string category = (Category.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         History.ItemsSource = rows.Where(row => (category.Length == 0 || row.Category == category) &&
             (FinishedOnly.IsChecked != true || row.Completed)).ToArray();
+        if(HomeTiles.Children.Count==0)HomeTiles.Children.Add(_homeTiles);
+        var tiles=new Dictionary<string,string>();
+        foreach(var slot in Settings.Slots){
+            var latestRows=rows.Where(r=>r.Completed && r.Category is not ("training" or "freeplay")).Select(r=>r.For(slot)).OfType<Recording>().Take(5).ToArray();
+            string key=slot=="spieler1"?"1 · ":"2 · ";
+            tiles[key+"Tore Ø (letzte 5)"]=latestRows.Average(r=>r.Goals)?.ToString("0.#")??"–";
+            tiles[key+"Schüsse Ø (letzte 5)"]=latestRows.Average(r=>r.Shots)?.ToString("0.#")??"–";
+            tiles[key+"Paraden Ø (letzte 5)"]=latestRows.Average(r=>r.Saves)?.ToString("0.#")??"–";
+        }
+        _homeTiles.Update("Start",tiles,"1 · Tore Ø (letzte 5)","1 · Schüsse Ø (letzte 5)","2 · Tore Ø (letzte 5)","2 · Schüsse Ø (letzte 5)");
         HomeMatch.Text = rows.FirstOrDefault() is { } latest
             ? $"{latest.GermanCategory} · {latest.Score} · {latest.Status} · {latest.LocalTime:g}" : "Noch kein Match vorhanden.";
         Analytics.Update(_settings, _simulation ? "simulation" : "real", _recent);
@@ -635,18 +781,18 @@ public partial class MainWindow : Window
 
     private void NavigationChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_navigationLock && e.Source == Views) _manualNavigation = true;
+        if (!_navigationLock && e.Source == Views) { _manualNavigation = true; if(AnalysisTab?.IsSelected==true)Reports.Open(); }
     }
 
     private void HistoryFilterChanged(object sender, SelectionChangedEventArgs e) => ApplyHistory();
     private void HistoryChecked(object sender, RoutedEventArgs e) => ApplyHistory();
 
     private sealed record Recording(string Player, int? Team, int? Winner, int? Goals, int? Shots, int? Saves);
-    private sealed record MatchRow(DateTimeOffset LocalTime, string Category, string Score, bool Completed,
+    private sealed record MatchRow(string Id,DateTimeOffset LocalTime, string Category, string Score, bool Completed,
         string Status, IReadOnlyList<Recording> Recordings)
     {
         public int Sources => Recordings.Count;
-        public string GermanCategory => Category switch { "ranked" => "Ranked", "casual" => "Casual", "turnier" => "Turnier", _ => "Unbekannt" };
+        public string GermanCategory => Category switch { "ranked" => "Ranked", "casual" => "Casual", "turnier" => "Turnier", "training"=>"Training", "freeplay"=>"Freies Spiel", _ => "Unbekannt" };
         internal Recording? For(string player) => Recordings.FirstOrDefault(row => row.Player == player);
         internal static MatchRow From(JsonObject raw)
         {
@@ -663,7 +809,7 @@ public partial class MainWindow : Window
             }).ToArray();
             string status = completed ? "Abgeschlossen" : left ? "Verlassen · Ergebnis unbekannt" : "Ergebnis offen";
             DateTimeOffset.TryParse(GameCapture.Str(raw, "latest_at"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var time);
-            return new MatchRow(time.ToLocalTime(), GameCapture.Str(recent, "type") ?? "", MainWindow.Score(recent?["state"] as JsonObject),
+            return new MatchRow(GameCapture.Str(raw,"match_guid")??"",time.ToLocalTime(), GameCapture.Str(recent, "type") ?? "", MainWindow.Score(recent?["state"] as JsonObject),
                 completed, status, data);
         }
     }

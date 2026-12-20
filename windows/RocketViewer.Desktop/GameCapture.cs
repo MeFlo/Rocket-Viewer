@@ -30,11 +30,31 @@ internal sealed class GameCapture(Settings settings)
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex Asset = new(@"^[a-z0-9_.-]{1,100}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private string? _practice, _practiceSession;
     internal CaptureRecord? Parse(JsonObject packet, string session)
     {
         string? kind = Str(packet, "Event");
         var data = packet["Data"] as JsonObject;
-        if (kind is null || data is null || Str(data, "MatchGuid") is not string match || !MatchId.IsMatch(match)) return null;
+        if (kind is null || data is null) return null;
+        string? match = Str(data,"MatchGuid");
+        if (string.IsNullOrEmpty(match) || match == new string('0',32) || match == Guid.Empty.ToString())
+        {
+            if (_practiceSession != session || kind == "MatchCreated") _practice = null;
+            _practiceSession = session;
+            if (kind == "UpdateState")
+            {
+                if (Integer(data["Game"] as JsonObject,"PlaylistId") is not int id || id==6 ||
+                    !settings.VerifiedPlaylists.TryGetValue(id,out var categoryName) ||
+                    categoryName is not ("training" or "freeplay"))
+                { _practice = null; return null; }
+                _practice ??= Guid.NewGuid().ToString();
+            }
+            if (_practice is null) return null;
+            match = _practice;
+            if (kind == "MatchDestroyed") _practice = null;
+        }
+        else _practice = null;
+        if (!MatchId.IsMatch(match)) return null;
         match = match.ToLowerInvariant();
         if (kind == "ReplayCreated")
         {
@@ -63,19 +83,24 @@ internal sealed class GameCapture(Settings settings)
                 player => new[] { "Speed", "Boost", "bHasCar", "bOnGround", "bOnWall", "bSupersonic" }.Any(player.ContainsKey)) == true;
             bool knownMatch = _qualified.ContainsKey(match);
             if (playlist is null || playlist == 6 || !settings.VerifiedPlaylists.TryGetValue(playlist.Value, out string? type) ||
-                type is not ("ranked" or "casual" or "turnier"))
+                type is not ("ranked" or "casual" or "turnier" or "training" or "freeplay"))
             {
                 Decision = playlist.HasValue ? $"Playlist {playlist}: nicht zur Aufnahme freigegeben." : "Warte auf eine Playlist-ID.";
                 if (playlist.HasValue) { _qualified.Remove(match); _series.Interrupt(match); }
                 return null;
             }
+            if (players?.OfType<JsonObject>().Any(p => p != own) == true &&
+                players.OfType<JsonObject>().Where(p=>p!=own).All(p=>Flag(p,"bBot")) && !knownMatch &&
+                type is not ("training" or "freeplay")) return null;
             if (own is null || ownTeam is not (0 or 1))
             {
+                _qualified.Remove(match);
                 Decision = $"Playlist {playlist}: eigenes Konto ist keinem Team zugeordnet.";
                 return null;
             }
             if (spectator && !IsOwnTarget(game?["Target"] as JsonObject, own) && !(knownMatch && Flag(game, "bReplay")))
             {
+                _qualified.Remove(match);
                 Decision = $"Playlist {playlist}: warte auf eigenes Fahrzeug als Kameraziel.";
                 return null;
             }
@@ -113,6 +138,7 @@ internal sealed class GameCapture(Settings settings)
 
     internal void ResetSeries()
     {
+        _practice=null;
         _series.Reset();
         _qualified.Clear();
         _participants.Clear();
@@ -184,7 +210,7 @@ internal sealed class GameCapture(Settings settings)
 
     private JsonObject Player(JsonObject? raw, string match, bool stats = false)
     {
-        var result = Values(raw, stats ? "Shortcut TeamNum Score Goals Shots Assists Saves Touches CarTouches Demos" : "Shortcut TeamNum");
+        var result = Values(raw, stats ? "Shortcut TeamNum Score Goals Shots Assists Saves Touches CarTouches Demos" : "Shortcut TeamNum", stats ? "bBot" : "");
         string? id = Str(raw, "PrimaryId");
         string? name = Str(raw, "Name") ?? Str(raw, "PlayerName");
         string? slot = id is null ? null : Settings.Slots.FirstOrDefault(key => settings.Accounts.GetValueOrDefault(key) == id);
