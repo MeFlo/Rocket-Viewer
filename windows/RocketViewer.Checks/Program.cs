@@ -43,6 +43,10 @@ var settings = new Settings
     Player = "spieler1", Token = new string('a', 48),
     Accounts = new() { ["spieler1"] = "Steam|9876|0" }
 };
+var names = new Settings { PlayerNames=new(){["spieler1"]="Flo",["spieler2"]="Alex"} };
+Require(names.WidgetLabel("1 · Tore Ø")=="Flo · Tore Ø" && names.WidgetLabel("2 · Punkte")=="Alex · Punkte","Widgetnamen fehlen.");
+var namedGoal=LiveEventFeed.From("g",GameCapture.Now(),"GoalScored",new JsonObject{["Scorer"]=new JsonObject{["PlayerSlot"]="spieler2"}},"spieler1","Live",settings:names);
+Require(namedGoal?.Text=="Alex erzielt ein Tor.","Anzeigename im Ereignis fehlt.");
 var capture = new GameCapture(settings);
 string match = Guid.NewGuid().ToString();
 string session = Guid.NewGuid().ToString();

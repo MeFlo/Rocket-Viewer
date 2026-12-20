@@ -40,6 +40,7 @@ public partial class StatisticsPanel : UserControl
         _settings = settings;
         _source = source;
         _recent = recent;
+        if(newSource) _tiles.SetNames(settings);
         string first = settings.NameFor("spieler1");
         string second = settings.NameFor("spieler2");
         PlayerOneColumn.Header = PlayerOneChoice.Content = first;
@@ -48,6 +49,13 @@ public partial class StatisticsPanel : UserControl
         PlayerTwoLegend.Text = "● " + second;
         if (newSource) { _totals = new(); _days = new(); Render(true); }
         if (IsVisible) _ = Load(newSource);
+    }
+
+    internal void RefreshNames(Settings settings)
+    {
+        _tiles.SetNames(settings);
+        Update(settings,_source,_recent);
+        Render(false);
     }
 
     internal void ThemeChanged()

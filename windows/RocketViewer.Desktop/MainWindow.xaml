@@ -247,9 +247,9 @@
               <ComboBoxItem Content="Spieler 1"/>
               <ComboBoxItem Content="Spieler 2"/>
             </ComboBox>
-            <TextBlock Text="Anzeigename für Spieler 1"/>
+            <TextBlock x:Name="NameLabelOne"/>
             <TextBox x:Name="PlayerOneName" MaxLength="48" AutomationProperties.Name="Anzeigename Spieler 1"/>
-            <TextBlock Text="Anzeigename für Spieler 2"/>
+            <TextBlock x:Name="NameLabelTwo"/>
             <TextBox x:Name="PlayerTwoName" MaxLength="48" AutomationProperties.Name="Anzeigename Spieler 2"/>
             <TextBlock Text="HTTPS-Serveradresse"/>
             <TextBox x:Name="Server" AutomationProperties.Name="Serveradresse"/>

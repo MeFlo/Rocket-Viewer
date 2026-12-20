@@ -95,8 +95,24 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    private void RefreshPlayerNames()
+    {
+        string first=_settings.NameFor("spieler1"), second=_settings.NameFor("spieler2");
+        ((ComboBoxItem)Player.Items[0]).Content=first;
+        ((ComboBoxItem)Player.Items[1]).Content=second;
+        NameLabelOne.Text="Anzeigename für "+first;
+        NameLabelTwo.Text="Anzeigename für "+second;
+        System.Windows.Automation.AutomationProperties.SetName(PlayerOneName,NameLabelOne.Text);
+        System.Windows.Automation.AutomationProperties.SetName(PlayerTwoName,NameLabelTwo.Text);
+        _homeTiles.SetNames(_settings);
+        LiveBoard.SetNames(_settings);
+        Reports.RefreshNames(_settings);
+        UpdateForm();
+    }
+
     private void DisplaySettings()
     {
+        RefreshPlayerNames();
         Player.SelectedIndex = _settings.Player == "spieler2" ? 1 : 0;
         PlayerOneName.Text = _settings.PlayerNames.GetValueOrDefault("spieler1") ?? "";
         PlayerTwoName.Text = _settings.PlayerNames.GetValueOrDefault("spieler2") ?? "";
@@ -326,6 +342,7 @@ public partial class MainWindow : Window
                 return;
             }
             Reports.Configure(_settings,simulation);
+            RefreshPlayerNames();
             _ownMatch.Reset();
             _serverOwn = null;
             _other = null;
@@ -388,6 +405,8 @@ public partial class MainWindow : Window
                 {
                     var nameInput = _settings.Player == "spieler2" ? PlayerTwoName : PlayerOneName;
                     if (string.IsNullOrWhiteSpace(nameInput.Text)) nameInput.Text = name;
+                    RefreshPlayerNames();
+                    Analytics.RefreshNames(_settings);
                 }
                 if (!_ownMatch.Completed && _activeMatch != record.MatchGuid)
                 {
@@ -552,7 +571,7 @@ public partial class MainWindow : Window
         }
         if (_feedMatch != match) return;
         var parsed = LiveEventFeed.From("local-" + ++_eventSequence, record.At, record.Event, record.Data,
-            _settings.Player, "Mein Match", record.LocalDemolisherName);
+            _settings.Player, "Mein Match", record.LocalDemolisherName, _settings);
         if (parsed is null) return;
         if (parsed.Personal && parsed.Kind is "shot" or "save")
         {
@@ -614,7 +633,7 @@ public partial class MainWindow : Window
         }
         _remoteFeed = (_other?["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
             .Select(row => LiveEventFeed.From("remote-" + GameCapture.Str(row, "id"), GameCapture.Str(row, "at"),
-                GameCapture.Str(row, "event"), row["data"] as JsonObject, _settings.Player, "Anderes Match"))
+                GameCapture.Str(row, "event"), row["data"] as JsonObject, _settings.Player, "Anderes Match", settings:_settings))
             .OfType<DisplayEvent>().ToArray();
         RefreshFeed();
         DrawLive();

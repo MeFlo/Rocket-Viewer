@@ -70,6 +70,16 @@ public partial class AnalysisPanel : UserControl
         Plot.MouseMove+=(_,e)=>{if(drag is Point a){var p=e.GetPosition(Plot);Plot.ScrollToHorizontalOffset(Plot.HorizontalOffset+a.X-p.X);Plot.ScrollToVerticalOffset(Plot.VerticalOffset+a.Y-p.Y);drag=p;}};
         Plot.MouseLeftButtonUp+=(_,_)=>{drag=null;Plot.ReleaseMouseCapture();};
     }
+    internal void RefreshNames(Settings current){
+        settings=current;
+        board.SetNames(current);
+        changing=true;
+        int choice=Ix(0);
+        inputs[0].ItemsSource=new[]{"Beide",current.NameFor("spieler1"),current.NameFor("spieler2")};
+        inputs[0].SelectedIndex=Math.Max(0,choice);
+        changing=false;
+        Options(); Apply();
+    }
     internal void Configure(Settings current,bool sim){
         generation++; settings=current; simulation=sim;matches.Clear();sessions=[];next=null;
         Pinned.Text=""; focused=focusSession=null; Reset(); Options(); Apply();Status.Text="Aktualisieren, um Daten zu laden.";
@@ -154,14 +164,14 @@ public partial class AnalysisPanel : UserControl
     void Filter(object s,RoutedEventArgs e)=>Apply();
     void SaveFilter(object s,RoutedEventArgs e){
         if(Label.Text.Trim() is not {Length:>0} key)return;
-        presets[key]=new(inputs.Select(b=>b.SelectedItem?.ToString()??"").ToArray(),From.SelectedDate,Until.SelectedDate,Count.Text);
+        presets[key]=new(inputs.Select((b,i)=>i==0&&b.SelectedIndex>0?"Spieler "+b.SelectedIndex:b.SelectedItem?.ToString()??"").ToArray(),From.SelectedDate,Until.SelectedDate,Count.Text);
         try{Directory.CreateDirectory(Settings.Root);File.WriteAllText(file,JsonSerializer.Serialize(presets));Saved.ItemsSource=presets.Keys.ToArray();}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Status.Text="Filter konnte nicht gespeichert werden.";}
     }
     void LoadFilter(object s,SelectionChangedEventArgs e){
         if(Saved.SelectedItem is not string key||!presets.TryGetValue(key,out var f))return;
         changing=true;Label.Text=key;
-        for(int i=0;i<Math.Min(inputs.Count,f.options.Length);i++)inputs[i].SelectedIndex=Math.Max(0,inputs[i].Items.IndexOf(f.options[i]));
+        for(int i=0;i<Math.Min(inputs.Count,f.options.Length);i++)inputs[i].SelectedIndex=i==0 ? f.options[i] switch {"Spieler 1"=>1,"Spieler 2"=>2,_=>0} : Math.Max(0,inputs[i].Items.IndexOf(f.options[i]));
         From.SelectedDate=f.start;Until.SelectedDate=f.end;Count.Text=f.count;changing=false;Apply();
     }
     static string Duration(double? seconds)=>seconds is >0?TimeSpan.FromSeconds(Math.Round(seconds.Value)).ToString("g"):"–";

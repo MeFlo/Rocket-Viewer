@@ -16,8 +16,9 @@ internal sealed record DisplayEvent(string Id, DateTimeOffset Time, string Kind,
 internal static class LiveEventFeed
 {
     internal static DisplayEvent? From(string id, string? time, string? packet, JsonObject? data, string ownSlot, string source,
-        string? localDemolisherName = null)
+        string? localDemolisherName = null, Settings? settings = null)
     {
+        string Label(JsonObject? person, string slot) => PlayerLabel(person,slot,settings);
         if (!DateTimeOffset.TryParse(time, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
             return null;
         if (packet == "GoalScored")
@@ -68,11 +69,11 @@ internal static class LiveEventFeed
 
     private static bool Own(JsonObject? player, string slot) => GameCapture.Str(player, "PlayerSlot") == slot;
 
-    private static string Label(JsonObject? player, string ownSlot) => GameCapture.Str(player, "PlayerSlot") switch
+    private static string PlayerLabel(JsonObject? player, string ownSlot, Settings? settings) => GameCapture.Str(player, "PlayerSlot") switch
     {
         var slot when slot == ownSlot => "Du",
-        "spieler1" => "Spieler 1",
-        "spieler2" => "Spieler 2",
+        "spieler1" => settings?.NameFor("spieler1") ?? "Spieler 1",
+        "spieler2" => settings?.NameFor("spieler2") ?? "Spieler 2",
         _ => GameCapture.Integer(player, "Participant") is int number ? $"Teilnehmer {number}" : "Ein Spieler"
     };
 }

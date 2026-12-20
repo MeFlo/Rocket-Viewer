@@ -51,6 +51,13 @@ internal sealed class Settings
         return settings;
     }
 
+    internal string WidgetLabel(string key) => key switch
+    {
+        _ when key.StartsWith("1 · ", StringComparison.Ordinal) => NameFor("spieler1") + key[1..],
+        _ when key.StartsWith("2 · ", StringComparison.Ordinal) => NameFor("spieler2") + key[1..],
+        _ => key
+    };
+
     internal string NameFor(string slot) =>
         DisplayName(PlayerNames.GetValueOrDefault(slot)) ?? (slot == "spieler2" ? "Spieler 2" : "Spieler 1");
 

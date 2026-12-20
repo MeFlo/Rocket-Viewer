@@ -17,7 +17,22 @@ public sealed class WidgetBoard : DockPanel
     readonly Layouts layouts;
     readonly string file;
     readonly ComboBox profiles = new(){ MinWidth=108 };
-    readonly ComboBox catalog = new(){ MinWidth=136 };
+    readonly ComboBox catalog = new(){ MinWidth=136, DisplayMemberPath="Label", SelectedValuePath="Key" };
+    Settings names=new();
+    internal void SetNames(Settings settings)
+    {
+        names=settings;
+        if(current=="")return;
+        RefreshCatalog();
+        Render();
+    }
+    void RefreshCatalog()
+    {
+        var selected=catalog.SelectedValue;
+        catalog.ItemsSource=data.Keys.Select(key=>new {Key=key,Label=names.WidgetLabel(key)}).ToArray();
+        catalog.SelectedValue=selected;
+        if(catalog.SelectedIndex<0)catalog.SelectedIndex=0;
+    }
     readonly TextBox name = new(){ Width=105, ToolTip="Profilname" };
     readonly CheckBox locked = new(){ Content="Sperren", IsChecked=true };
     readonly Grid grid = new();
@@ -62,7 +77,7 @@ public sealed class WidgetBoard : DockPanel
         Action("Zurücksetzen",()=>{layouts.Profiles[current]=Default(); Save(); Render();});
         tools.Children.Add(catalog);
         Action("Hinzufügen",()=>{
-            if(catalog.SelectedItem is string key && !Tiles.Any(x=>x.Key==key)){Tiles.Add(new(key));Save();Render();}
+            if(catalog.SelectedValue is string key && !Tiles.Any(x=>x.Key==key)){Tiles.Add(new(key));Save();Render();}
         });
         Children.Add(grid);
         profiles.SelectionChanged+=(_,_)=>{if(!updating && profiles.SelectedItem is string p)Choose(p);};
@@ -105,8 +120,7 @@ public sealed class WidgetBoard : DockPanel
         if(context!=situation){
             defaults=initial;
             context=situation;
-            catalog.ItemsSource=data.Keys.ToArray();
-            catalog.SelectedIndex=0;
+            RefreshCatalog();
             layouts.Profiles.TryAdd("Standard",Default());
             Choose(layouts.Auto.TryGetValue(context,out var p)&&layouts.Profiles.ContainsKey(p)?p:"Standard");
             return;
@@ -134,7 +148,7 @@ public sealed class WidgetBoard : DockPanel
             box.SetResourceReference(Border.BorderBrushProperty, "Line");
             box.BorderThickness=new Thickness(1);
             var stack=new StackPanel();
-            stack.Children.Add(new TextBlock{Text=tile.Key,FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=tile.Key});
+            stack.Children.Add(new TextBlock{Text=names.WidgetLabel(tile.Key),FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=names.WidgetLabel(tile.Key)});
             var value=new TextBlock{Text=data.GetValueOrDefault(tile.Key,"–"),FontSize=23,FontWeight=FontWeights.SemiBold};
             values[tile.Key]=value;
             stack.Children.Add(new Viewbox{Height=34+(h-1)*40,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left,Child=value});
