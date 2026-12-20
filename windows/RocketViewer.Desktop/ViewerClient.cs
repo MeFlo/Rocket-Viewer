@@ -200,7 +200,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                     Record(new CaptureRecord(GameCapture.Now(), session, "GoalScored", new JsonObject
                     {
                         ["Scorer"] = new JsonObject { ["PlayerSlot"] = settings.Player, ["TeamNum"] = 0 },
-                        ["GoalSpeed"] = 2900, ["GoalTime"] = 15
+                        ["GoalSpeed"] = 104.4, ["GoalTime"] = 15
                     }, match, "casual"));
                 await Task.Delay(50, token);
             }

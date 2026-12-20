@@ -1,4 +1,4 @@
-<UserControl x:Class="RocketViewer.AnalysisPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="RocketViewer.AnalysisPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RocketViewer">
  <DockPanel>
   <WrapPanel DockPanel.Dock="Top">
    <Button Content="Aktualisieren" Click="Reload"/>
@@ -39,12 +39,21 @@
     <WrapPanel Margin="0,15,0,6">
      <TextBlock Text="Heatmaps und Trends" FontSize="19" FontWeight="SemiBold"/>
      <ComboBox x:Name="Chart" MinWidth="180" Margin="18,0" SelectionChanged="ChartChange"/>
+     <ComboBox x:Name="GoalSide" Width="170" SelectedIndex="0" SelectionChanged="ChartChange"
+               AutomationProperties.Name="Tor auswählen" Visibility="Collapsed" Margin="0,0,8,0">
+      <ComboBoxItem Content="Alle Treffer"/><ComboBoxItem Content="Ins blaue Tor"/><ComboBoxItem Content="Ins orange Tor"/>
+      <ComboBoxItem Content="Tore fürs eigene Team"/><ComboBoxItem Content="Gegentore"/>
+     </ComboBox>
      <TextBlock Text="Zoom" VerticalAlignment="Center"/><Slider x:Name="Zoom" Width="115" Minimum="1" Maximum="4" ValueChanged="ZoomChanged"/>
     </WrapPanel>
+    <TextBlock x:Name="GoalTeamInfo" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,5" Visibility="Collapsed"/>
     <TextBlock x:Name="Legend" TextWrapping="Wrap" Margin="0,5"/>
     <ScrollViewer x:Name="Plot" Height="330" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both">
      <Canvas x:Name="Map" Width="630" Height="300" Background="{DynamicResource Panel}"/>
     </ScrollViewer>
+    <Expander Header="Leistungsverlauf und Spielervergleich" Foreground="{DynamicResource Foreground}" Margin="0,14,0,6">
+      <local:StatisticsPanel x:Name="Trends" Detailed="True" Height="650"/>
+    </Expander>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>

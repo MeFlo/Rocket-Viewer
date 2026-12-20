@@ -32,7 +32,7 @@ Bei aufeinanderfolgenden öffentlichen Standardmatches zeigt die Live-Ansicht ab
 - Spielprozessüberwachung, persistente getrennte Puffer für reale und simulierte Daten, HTTPS-Upload mit Speicherbestätigung und automatische Wiederholung.
 - Infobereich, optionaler Autostart, Hell-/Dunkelmodus, Vollbild, automatische Navigation während des Spiels und animierter Torhinweis für das eigene laufende Match. Der Hinweis zeigt verfügbare Tordaten für fünf Sekunden.
 - Bei derselben Match-ID zeigt die Live-Ansicht Blau, Orange und die Spieluhr einmal zentral. Darunter stehen die individuellen Werte beider Spieler. Bei unterschiedlichen Matches bleiben die Spielstände getrennt.
-- Im unteren Live-Bereich stehen Tore, Schüsse, Paraden, Vorlagen und Demolierungen. Wenn dich ein Gegner demoliert und die Stats API seinen Anzeigenamen liefert, erscheint dieser nur lokal in der Live-Leiste. Fremde Namen werden weder gespeichert noch an den Pi übertragen. Neue Serverstände liefern die anonymisierten Ereignisse aus dem separaten Match des anderen Spielers. Eigene Schuss- und Paraden-Zähler ergänzen fehlende Einzelereignisse.
+- Im unteren Live-Bereich stehen Tore, Schüsse, Paraden, Vorlagen und Demolierungen. Anzeigenamen aus Rocket League werden mit Matchdaten auf dem Pi gespeichert und in der Live-Leiste angezeigt, auch für Ereignisse des anderen Clients. Konto-IDs bleiben lokal. Eigene Schuss- und Paraden-Zähler ergänzen fehlende Einzelereignisse.
 
 ## Analyse und Layouts
 

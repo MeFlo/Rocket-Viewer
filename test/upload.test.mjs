@@ -86,11 +86,14 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.ok(live.players.every(player => player.inMatch));
   const uploaded = { id: randomUUID(), version: 1, source: 'real', records: [
     { at, sessionId, matchGuid, matchType: 'ranked', event: 'StatfeedEvent',
-      data: { EventName: 'Demolish', MainTarget: { Participant: 3 }, SecondaryTarget: { PlayerSlot: 'spieler2' } } },
+      data: { EventName: 'Demolish', MainTarget: { Participant: 3, DisplayName: 'Testgegner', PrimaryId: 'Epic|geheim|0' }, SecondaryTarget: { PlayerSlot: 'spieler2' } } },
   ] };
   assert.equal((await request('/api/batches', tokens.spieler2, uploaded)).status, 200);
   const withEvents = await (await request('/api/live?source=real', tokens.spieler1)).json();
-  assert.equal(withEvents.players.find(player => player.player === 'spieler2').events[0].data.EventName, 'Demolish');
+  const remoteEvent = withEvents.players.find(player => player.player === 'spieler2').events[0].data;
+  assert.equal(remoteEvent.EventName, 'Demolish');
+  assert.equal(remoteEvent.MainTarget.DisplayName, 'Testgegner');
+  assert.equal(remoteEvent.MainTarget.PrimaryId, undefined);
   assert.equal(withEvents.players.find(player => player.player === 'spieler1').events.length, 0);
   const ended = { id: randomUUID(), version: 1, source: 'real', records: [
     { at, sessionId, matchGuid, matchType: 'ranked', event: 'UpdateState',

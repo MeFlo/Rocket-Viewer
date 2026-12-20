@@ -16,16 +16,17 @@ internal sealed record DisplayEvent(string Id, DateTimeOffset Time, string Kind,
 internal static class LiveEventFeed
 {
     internal static DisplayEvent? From(string id, string? time, string? packet, JsonObject? data, string ownSlot, string source,
-        string? localDemolisherName = null, Settings? settings = null)
+        string? localDemolisherName = null, Settings? settings = null, string? localActorName = null)
     {
         string Label(JsonObject? person, string slot) => PlayerLabel(person,slot,settings);
         if (!DateTimeOffset.TryParse(time, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
             return null;
         if (packet == "GoalScored")
         {
+            if (!IsGoal(data)) return null;
             var scorer = data?["Scorer"] as JsonObject;
             bool self = Own(scorer, ownSlot);
-            return new(id, at, "goal", self ? "Du hast ein Tor erzielt." : $"{Label(scorer, ownSlot)} erzielt ein Tor.", source, self);
+            return new(id, at, "goal", self ? "Du hast ein Tor erzielt." : $"{localActorName ?? Label(scorer, ownSlot)} erzielt ein Tor.", source, self);
         }
         if (packet == "MatchEnded") return new(id, at, "end", "Das Match ist beendet.", source, false);
         if (packet == "CrossbarHit") return new(id, at, "bar", "Der Ball trifft die Latte.", source, false);
@@ -36,7 +37,7 @@ internal static class LiveEventFeed
         string? kind = GameCapture.Str(data, "EventName");
         var actor = data?["MainTarget"] as JsonObject;
         var target = data?["SecondaryTarget"] as JsonObject;
-        string player = Label(actor, ownSlot);
+        string player = localActorName ?? Label(actor, ownSlot);
         bool own = Own(actor, ownSlot);
         if (GameCapture.IsDemolition(kind))
         {
@@ -59,6 +60,14 @@ internal static class LiveEventFeed
         };
     }
 
+    internal static double? GoalSpeedKmh(JsonObject? data) =>
+        data?["GoalSpeed"] is JsonValue value && value.TryGetValue<double>(out double speed) &&
+        double.IsFinite(speed) && speed > 0 ? speed : null;
+
+    internal static bool IsGoal(JsonObject? data) =>
+        data?["GoalSpeed"] is not JsonValue speed || !speed.TryGetValue<double>(out double raw) ||
+        raw != 0 || GameCapture.Integer(data, "GoalTime") is not 0;
+
     internal static DisplayEvent OwnCounter(string id, string at, string metric, int amount)
     {
         var time = DateTimeOffset.Parse(at, CultureInfo.InvariantCulture);
@@ -74,6 +83,6 @@ internal static class LiveEventFeed
         var slot when slot == ownSlot => "Du",
         "spieler1" => settings?.NameFor("spieler1") ?? "Spieler 1",
         "spieler2" => settings?.NameFor("spieler2") ?? "Spieler 2",
-        _ => GameCapture.Integer(player, "Participant") is int number ? $"Teilnehmer {number}" : "Ein Spieler"
+        _ => GameCapture.Str(player, "DisplayName") ?? (GameCapture.Integer(player, "Participant") is int number ? $"Teilnehmer {number}" : "Ein Spieler")
     };
 }

@@ -38,6 +38,10 @@ internal sealed class LiveMatchState
         Completed = false;
     }
 
+    internal static bool? IsTeamGoal(int? team, bool blueGoal) => team switch { 0 => !blueGoal, 1 => blueGoal, _ => null };
+
+    internal static string? TeamLabel(int? team) => team switch { 0 => "Team Blau", 1 => "Team Orange", _ => null };
+
     internal static bool SameMatch(string? first, string? second) =>
         !string.IsNullOrEmpty(first) && string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 

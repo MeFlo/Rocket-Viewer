@@ -1,0 +1,140 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace RocketViewer;
+
+public partial class LastMatchGoals : UserControl
+{
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(8) };
+    private Settings? _settings;
+    private string _source = "real";
+    private string? _match;
+    private string? _description;
+    private GoalSample[] _local = [];
+    private GoalSample[] _stored = [];
+    private int _revision;
+    private bool _loading;
+    private long _lastLoad = -12000;
+
+    public LastMatchGoals()
+    {
+        InitializeComponent();
+        IsVisibleChanged += (_, _) => { if (IsVisible) _ = Load(); };
+        Render();
+    }
+
+    internal void Update(Settings settings, string source)
+    {
+        if (_source != source || (_settings is not null &&
+            (_settings.Player != settings.Player || _settings.Server != settings.Server)))
+        {
+            _revision++;
+            _match = _description = null;
+            _local = _stored = [];
+            _lastLoad = -12000;
+            Render();
+        }
+        _settings = settings;
+        _source = source;
+        if (IsVisible) _ = Load();
+    }
+
+    internal void Finish(string match, string description, IEnumerable<CaptureRecord> records)
+    {
+        _revision++;
+        _match = match;
+        _description = description;
+        _local = records.Where(record => record.MatchGuid == match &&
+            DateTimeOffset.TryParse(record.At, out _)).Select(record =>
+                new GoalSample(DateTimeOffset.Parse(record.At), record.Data)).ToArray();
+        _stored = [];
+        _lastLoad = -12000;
+        Render();
+        if (IsVisible) _ = Load();
+    }
+
+    private async Task Load()
+    {
+        if (_loading || Environment.TickCount64 - _lastLoad < 8000 || _settings is not { } settings ||
+            settings.Validate(requireAccount: false) is not null) return;
+        _lastLoad = Environment.TickCount64;
+        _loading = true;
+        int revision = _revision;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                settings.Server.TrimEnd('/') + "/api/analysis?source=" + _source + "&offset=0");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode || revision != _revision) return;
+            if (JsonNode.Parse(await response.Content.ReadAsStringAsync())?["matches"] is not JsonArray matches ||
+                revision != _revision) return;
+            var rows = matches.OfType<JsonObject>().ToArray();
+            var selected = rows.FirstOrDefault(row => GameCapture.Str(row, "player") == settings.Player &&
+                (_match is not null ? GameCapture.Str(row, "id") == _match : GameCapture.Flag(row, "done")));
+            if (selected is null) return;
+            if (_match is null) _match = GameCapture.Str(selected, "id");
+            if (_description is null && DateTimeOffset.TryParse(GameCapture.Str(selected, "at"), out var date))
+                _description = $"Abgeschlossen am {date.ToLocalTime():g}";
+            _stored = (selected["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+                .Where(row => GameCapture.Str(row, "event") == "GoalScored" && row["data"] is JsonObject &&
+                    DateTimeOffset.TryParse(GameCapture.Str(row, "at"), out _))
+                .Select(row => new GoalSample(DateTimeOffset.Parse(GameCapture.Str(row, "at")!), (JsonObject)row["data"]!)).ToArray();
+            Render();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
+        finally { _loading = false; }
+    }
+
+    private void SideChanged(object sender, SelectionChangedEventArgs e) => Render();
+
+    internal static BitmapSource DensityImage((double X, double Y, bool BlueGoal)[] points)
+    {
+        const int width = 216, height = 78;
+        const double radius = 11;
+        double[] density = new double[width * height];
+        double peak = 0;
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            double value = 0;
+            foreach (var hit in points)
+            {
+                double dx = x - hit.X * (width - 1), dy = y - hit.Y * (height - 1);
+                value += Math.Exp(-(dx * dx + dy * dy) / (2 * radius * radius));
+            }
+            density[y * width + x] = value;
+            peak = Math.Max(peak, value);
+        }
+        byte[] pixels = new byte[width * height * 4];
+        for (int i = 0; i < density.Length; i++)
+        {
+            double strength = peak > 0 ? Math.Pow(density[i] / peak, .6) : 0;
+            pixels[i * 4] = (byte)(190 - strength * 110);
+            pixels[i * 4 + 1] = (byte)(100 + strength * 105);
+            pixels[i * 4 + 2] = (byte)(40 + strength * 215);
+            pixels[i * 4 + 3] = (byte)(32 + strength * 218);
+        }
+        return BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+    }
+
+    private void Render()
+    {
+        if (HeatSurface is null) return;
+        var local = GoalHeatmapData.Points(_local);
+        var server = GoalHeatmapData.Points(_stored);
+        var points = (server.Count >= local.Count ? server : local)
+            .Where(item => Side.SelectedIndex is not (1 or 2) || item.BlueGoal == (Side.SelectedIndex == 1)).ToArray();
+        HeatSurface.Source = points.Length > 0 ? DensityImage(points) : null;
+        MatchInfo.Text = _description ?? "Das letzte abgeschlossene Match wird vom Server geladen.";
+        Coverage.Text = points.Length > 0
+            ? $"{points.Length} {(points.Length == 1 ? "Tor" : "Tore")} mit bestätigter Position · Blick vom Spielfeld · hellere Bereiche zeigen mehr Treffer"
+            : "Für diese Auswahl liegt keine verwertbare Torposition vor.";
+    }
+}

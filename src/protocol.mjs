@@ -16,7 +16,8 @@ const slot = value => PLAYER_SLOTS.includes(value);
 const short = value => Number.isInteger(value) && value > 0 && value <= 255;
 const teamNumber = value => [0, 1, 255].includes(value);
 const vector = { X: numeric, Y: numeric, Z: numeric };
-const player = { PlayerSlot: slot, Participant: short, Shortcut: short, TeamNum: teamNumber };
+const displayName = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 48 && !/[\p{Cc}\p{Cf}]/u.test(value);
+const player = { DisplayName: displayName, PlayerSlot: slot, Participant: short, Shortcut: short, TeamNum: teamNumber };
 const lastTouch = { Player: player, Speed: numeric };
 const statsPlayer = {
   ...player, bBot: boolean, Score: numeric, Goals: numeric, Shots: numeric, Assists: numeric, Saves: numeric,

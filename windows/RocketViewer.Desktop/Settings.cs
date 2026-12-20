@@ -64,7 +64,7 @@ internal sealed class Settings
     internal static string? DisplayName(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        string name = new string(text.Trim().Where(character => !char.IsControl(character)).Take(48).ToArray()).Trim();
+        string name = new string(text.Trim().Where(character => !char.IsControl(character) && char.GetUnicodeCategory(character) != System.Globalization.UnicodeCategory.Format).Take(48).ToArray()).Trim();
         return name.Length > 0 ? name : null;
     }
 

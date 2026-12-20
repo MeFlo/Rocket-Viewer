@@ -21,6 +21,19 @@ public partial class StatisticsPanel : UserControl
         ("points", "Punkte", "Score"), ("touches", "Ballkontakte", "Touches")
     ];
     private Settings? _settings;
+    private bool _detailed;
+    private string? _roundMatch;
+    public bool Detailed
+    {
+        get => _detailed;
+        set
+        {
+            _detailed = value;
+            RoundContent.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            TrendContent.Visibility = TrendFilters.Visibility = MetricTiles.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            ComparisonTitle.Text = value ? "Spielervergleich" : "Gesamtübersicht";
+        }
+    }
     private string _source = "real";
     private JsonArray _recent = new(), _days = new(), _totals = new();
     private CancellationTokenSource? _request;
@@ -40,6 +53,26 @@ public partial class StatisticsPanel : UserControl
         _settings = settings;
         _source = source;
         _recent = recent;
+        if (!Detailed)
+        {
+            LastGoals.Update(settings, source);
+            if (newSource) _roundMatch = null;
+            if (_roundMatch is null)
+            {
+                var previous = recent.OfType<JsonObject>().FirstOrDefault(match =>
+                    (match["recordings"] as JsonArray)?.OfType<JsonObject>()
+                        .Any(row => GameCapture.Str(row, "player") == settings.Player && row["ended"] is not null) == true);
+                var recording = (previous?["recordings"] as JsonArray)?.OfType<JsonObject>()
+                    .FirstOrDefault(row => GameCapture.Str(row, "player") == settings.Player);
+                var state = recording?["state"] as JsonObject;
+                var personal = (state?["Players"] as JsonArray)?.OfType<JsonObject>()
+                    .FirstOrDefault(row => GameCapture.Str(row, "PlayerSlot") == settings.Player);
+                string NumberOrDash(int team) => LiveMatchState.TeamScore(state, team)?.ToString() ?? "–";
+                RoundOverview.Text = recording is null ? "Noch kein abgeschlossenes Match geladen." :
+                    $"Blau {NumberOrDash(0)} : {NumberOrDash(1)} Orange · {LiveMatchState.TeamLabel(GameCapture.Integer(personal, "TeamNum")) ?? "Team unbekannt"}";
+                RoundPerformance.Text = RoundMetrics(personal);
+            }
+        }
         if(newSource) _tiles.SetNames(settings);
         string first = settings.NameFor("spieler1");
         string second = settings.NameFor("spieler2");
@@ -58,6 +91,19 @@ public partial class StatisticsPanel : UserControl
         Render(false);
     }
 
+    internal void FinishMatch(string match, string description, JsonObject? personal, IEnumerable<CaptureRecord> records)
+    {
+        _roundMatch = match;
+        RoundOverview.Text = description;
+        RoundPerformance.Text = RoundMetrics(personal);
+        LastGoals.Finish(match, description, records);
+    }
+
+    private static string RoundMetrics(JsonObject? personal) => personal is null ? "" : string.Join("   ·   ",
+        new[] { ("Goals", "Tore"), ("Shots", "Schüsse"), ("Saves", "Paraden"), ("Assists", "Vorlagen"),
+            ("Demos", "Demolierungen"), ("Score", "Punkte") }.Select(metric =>
+                $"{metric.Item2} {GameCapture.Integer(personal, metric.Item1)?.ToString() ?? "–"}"));
+
     internal void ThemeChanged()
     {
         if (_ready) Render(false);
@@ -72,8 +118,8 @@ public partial class StatisticsPanel : UserControl
         _request?.Cancel();
         using var request = new CancellationTokenSource();
         _request = request;
-        string period = SelectedValue(Range, "30");
-        string category = SelectedValue(Category, "");
+        string period = Detailed ? SelectedValue(Range, "30") : "all";
+        string category = Detailed ? SelectedValue(Category, "") : "";
         try
         {
             string query = $"api/statistics?source={_source}&days={period}" +
@@ -136,7 +182,9 @@ public partial class StatisticsPanel : UserControl
             comparison.Add(new ComparisonRow(label + " · Ø / Median",
                 Format(ReadMetric(first, id)) + " / " + Format(Number(first, id + "_median")),
                 Format(ReadMetric(second, id)) + " / " + Format(Number(second, id + "_median"))));
-        Comparison.ItemsSource = comparison;
+        Comparison.ItemsSource = Detailed ? comparison : comparison.Where(row =>
+            row.Label is "Matches" or "Siege" or "Niederlagen" or "Siegquote" or "Tore · Ø / Median").ToArray();
+        if (!Detailed) return;
         if(MetricTiles.Children.Count==0)MetricTiles.Children.Add(_tiles);
         var content=new Dictionary<string,string>();
         foreach(var item in comparison){

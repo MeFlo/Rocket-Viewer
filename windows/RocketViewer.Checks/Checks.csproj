@@ -10,6 +10,9 @@
     <Compile Include="../RocketViewer.Desktop/OpponentSeries.cs" Link="OpponentSeries.cs"/>
     <Compile Include="../RocketViewer.Desktop/LiveEventFeed.cs" Link="LiveEventFeed.cs"/>
     <Compile Include="../RocketViewer.Desktop/LiveMatchState.cs" Link="LiveMatchState.cs"/>
+    <Compile Include="../RocketViewer.Desktop/GoalFrontProjection.cs" Link="GoalFrontProjection.cs"/>
+    <Compile Include="../RocketViewer.Desktop/GoalHeatmapData.cs" Link="GoalHeatmapData.cs"/>
+    <Compile Include="../RocketViewer.Desktop/GoalNoticeTiming.cs" Link="GoalNoticeTiming.cs"/>
     <Compile Include="../RocketViewer.Desktop/ViewerClient.cs" Link="ViewerClient.cs"/>
     <Compile Include="../RocketViewer.Desktop/RecentForm.cs" Link="RecentForm.cs"/>
   </ItemGroup>

@@ -10,7 +10,8 @@ namespace RocketViewer;
 
 internal sealed record CaptureRecord(string At, string SessionId, string Event, JsonObject Data,
     string? MatchGuid = null, string? MatchType = null, [property: JsonIgnore] int? OpponentRun = null,
-    [property: JsonIgnore] string? OwnDisplayName = null, [property: JsonIgnore] string? LocalDemolisherName = null);
+    [property: JsonIgnore] string? OwnDisplayName = null, [property: JsonIgnore] string? LocalDemolisherName = null,
+    [property: JsonIgnore] string? LocalActorName = null, [property: JsonIgnore] string? LocalAssistName = null);
 
 internal sealed class GameCapture(Settings settings)
 {
@@ -133,7 +134,9 @@ internal sealed class GameCapture(Settings settings)
             Str(clean?["SecondaryTarget"] as JsonObject, "PlayerSlot") == settings.Player
             ? Settings.DisplayName(Str(data["MainTarget"] as JsonObject, "Name")) : null;
         return clean is null ? null : new CaptureRecord(Now(), session, kind, clean, match, category, opponentRun,
-            ownDisplayName, localDemolisher);
+            ownDisplayName, localDemolisher,
+            Settings.DisplayName(Str(data[kind == "GoalScored" ? "Scorer" : "MainTarget"] as JsonObject, "Name")),
+            kind == "GoalScored" ? Settings.DisplayName(Str(data["Assister"] as JsonObject, "Name")) : null);
     }
 
     internal void ResetSeries()
@@ -213,6 +216,7 @@ internal sealed class GameCapture(Settings settings)
         var result = Values(raw, stats ? "Shortcut TeamNum Score Goals Shots Assists Saves Touches CarTouches Demos" : "Shortcut TeamNum", stats ? "bBot" : "");
         string? id = Str(raw, "PrimaryId");
         string? name = Str(raw, "Name") ?? Str(raw, "PlayerName");
+        if (Settings.DisplayName(name) is string displayName) result["DisplayName"] = displayName;
         string? slot = id is null ? null : Settings.Slots.FirstOrDefault(key => settings.Accounts.GetValueOrDefault(key) == id);
         if (id is null && _slots.TryGetValue(match, out var aliases))
         {

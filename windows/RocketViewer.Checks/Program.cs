@@ -97,11 +97,11 @@ var localDemo = LiveEventFeed.From("local", incomingDemo.At, incomingDemo.Event,
     incomingDemo.LocalDemolisherName);
 Require(localDemo?.Text == "Du wurdest von BallBump42 zerstört.", "Name des Gegners fehlt in der lokalen Demolierungsanzeige.");
 string storedDemo = JsonSerializer.Serialize(incomingDemo, Settings.Json);
-Require(!storedDemo.Contains("BallBump42"), "Name des Gegners wurde für den Upload serialisiert.");
+Require(storedDemo.Contains("BallBump42") && !storedDemo.Contains("PrimaryId"), "Der Upload muss den Anzeigenamen ohne Konto-ID enthalten.");
 var remoteDemo = LiveEventFeed.From("remote", incomingDemo.At, incomingDemo.Event, incomingDemo.Data, "spieler1", "Anderes Match");
-Require(remoteDemo?.Text.Contains("BallBump42") == false, "Die Serveransicht hat einen Gegnernamen angezeigt.");
+Require(remoteDemo?.Text.Contains("BallBump42") == true, "Der Anzeigename fehlt in der Serveransicht.");
 var json = JsonSerializer.Serialize(tick, Settings.Json);
-Require(!json.Contains("PrimaryId") && !json.Contains("Fremd") && !json.Contains("Boost"), "Fremd- oder Zuschauerfelder blieben erhalten.");
+Require(!json.Contains("PrimaryId") && json.Contains("Fremd") && !json.Contains("Boost"), "Fremd- oder Zuschauerfelder blieben erhalten.");
 Require(capture.Parse(Packet("MatchEnded"), session) is { Data.Count: 0 }, "Leerer Abschluss darf keinen Sieger eintragen.");
 capture.Parse(Packet("ReplayCreated"), session);
 Require(capture.Parse(Packet("UpdateState"), session) is null, "Geladenes Replay wurde erfasst.");
@@ -172,6 +172,55 @@ Require(string.Concat(RecentForm.For(history,"spieler2").Select(c=>c.Code))=="NN
 history[0]!["recordings"]![1]!["winner"]=1;
 Require(RecentForm.For(history,"spieler1").Last().Code=="?","Widersprüchliches Ergebnis gewertet.");
 Require(RecentForm.For(new JsonArray(),"spieler1").All(c=>c.Code=="–"&&!c.Latest),"Leere Form falsch.");
+Require(LiveEventFeed.GoalSpeedKmh(new JsonObject { ["GoalSpeed"] = 116.855 }) == 116.855,
+    "Die gemeldete Tor-Ballgeschwindigkeit wurde erneut umgerechnet.");
+Require(!LiveEventFeed.IsGoal(new JsonObject { ["GoalSpeed"] = 0d, ["GoalTime"] = 0 }),
+    "Das leere Wiederholungspaket wurde als Tor dargestellt.");
+Require(!JsonSerializer.Serialize(withScore with { LocalActorName = "PrivaterGegnername" }, Settings.Json).Contains("PrivaterGegnername"),
+    "Lokaler Gegnername wurde serialisiert.");
+Require(GoalFrontProjection.Position(0, 5120, 0) == (130d, 110d), "Bodenmitte der Torfront ist falsch.");
+Require(GoalFrontProjection.Position(450, 5120, 420) is { X: < 130, Y: < 110 } &&
+    GoalFrontProjection.Position(450, -5120, 420) is { X: > 130, Y: < 110 },
+    "Torfront wurde für eine Spielseite nicht gespiegelt.");
+Require(GoalFrontProjection.Position(0, 0, 0) is null, "Punkt von der Feldmitte wurde als Torposition angezeigt.");
+var goalTime = DateTimeOffset.UtcNow;
+var originalGoal = new JsonObject { ["GoalSpeed"] = 110d, ["GoalTime"] = 28, ["BallLastTouch"] = new JsonObject { ["Speed"] = 88d } };
+var replayGoal = new JsonObject
+{
+    ["GoalSpeed"] = 0d, ["GoalTime"] = 0, ["BallLastTouch"] = new JsonObject { ["Speed"] = 88d },
+    ["ImpactLocation"] = new JsonObject { ["X"] = 650d, ["Y"] = 5310d, ["Z"] = 540d }
+};
+var mapped = GoalHeatmapData.Project([new(goalTime, originalGoal), new(goalTime.AddSeconds(1), originalGoal),
+    new(goalTime.AddSeconds(9), replayGoal)]);
+Require(mapped.Count == 1 && mapped[0] == (0, 0, false), "Tor-Heatmap hat Ersatzposition, Spiegelung oder Duplikat falsch verarbeitet.");
+var timer = new GoalNoticeTiming();
+timer.Start(match, goalTime, 68, false);
+Require(!timer.ShouldHide(match, "ClockUpdatedSeconds", goalTime.AddMilliseconds(200), null, 67), "Frühes Torpaket blendete Hinweis aus.");
+Require(!timer.ShouldHide(match, "GoalReplayStart", goalTime.AddSeconds(1), true, 68), "Hinweis endete beim Replay-Start.");
+Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(6), true, 68), "Hinweis endete während des Replays.");
+Require(timer.ShouldHide(match, "GoalReplayEnd", goalTime.AddSeconds(9), null, null), "Replay-Ende blendete Hinweis nicht aus.");
+timer.Start(match, goalTime, 68, false);
+Require(timer.ShouldHide(match, "ClockUpdatedSeconds", goalTime.AddSeconds(3), null, 67), "Spieluhr hat den Hinweis nicht ausgeblendet.");
+originalGoal["Scorer"] = new JsonObject { ["TeamNum"] = 0 };
+originalGoal["ImpactLocation"] = new JsonObject { ["X"] = -160d, ["Y"] = -5289d, ["Z"] = 179d };
+Require(GoalHeatmapData.Project([new(goalTime, originalGoal)]).Count == 0,
+    "Alte Position aus dem ersten Torpaket wurde verwendet.");
+Require(GoalHeatmapData.ConfirmedImpact(originalGoal, replayGoal, TimeSpan.FromSeconds(9))?["Y"]?.GetValue<double>() == 5310d,
+    "Bestätigte Position wurde nicht anstelle der alten Torposition verwendet.");
+Require(GoalHeatmapData.ConfirmedImpact(originalGoal, replayGoal, TimeSpan.FromSeconds(21)) is null,
+    "Zu spätes Folgepaket wurde einem Tor zugeordnet.");
+Require(LiveMatchState.TeamLabel(0) == "Team Blau" && LiveMatchState.TeamLabel(1) == "Team Orange" &&
+    LiveMatchState.TeamLabel(255) is null && LiveMatchState.TeamLabel(null) is null, "Teamfarben wurden falsch zugeordnet.");
+Require(GoalHeatmapData.ProvisionalImpact(originalGoal, null, null) is null, "Falsche Torseite wurde vorläufig eingezeichnet.");
+var candidate = GoalHeatmapData.ConfirmedImpact(originalGoal, replayGoal, TimeSpan.FromSeconds(9))!;
+originalGoal["ImpactLocation"] = candidate.DeepClone();
+Require(GoalHeatmapData.ProvisionalImpact(originalGoal, null, null) is not null &&
+    GoalHeatmapData.ProvisionalImpact(originalGoal, candidate, null) is null, "Erster Punkt oder Schutz vor alter Doppelposition fehlt.");
+Require(GoalHeatmapData.Points([new(goalTime, originalGoal), new(goalTime.AddSeconds(9), replayGoal)]).Single().X is > 0 and < 1,
+    "Der Heatmap-Punkt wurde nicht kontinuierlich projiziert.");
+Require(LiveMatchState.IsTeamGoal(0, false) == true && LiveMatchState.IsTeamGoal(0, true) == false &&
+    LiveMatchState.IsTeamGoal(1, true) == true && LiveMatchState.IsTeamGoal(1, false) == false &&
+    LiveMatchState.IsTeamGoal(null, true) is null, "Tore und Gegentore wurden nicht teambezogen behandelt.");
 await server.StartAsync();
 settings.Server = server.Urls.Single();
 string directory = Path.Combine(Path.GetTempPath(), "RocketViewer-native-check-" + Guid.NewGuid().ToString("N"));

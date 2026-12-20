@@ -4,8 +4,18 @@
              xmlns:local="clr-namespace:RocketViewer">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel>
-      <StackPanel x:Name="MetricTiles"/>
-      <WrapPanel Margin="0,0,0,10">
+      <StackPanel x:Name="RoundContent">
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="Letztes Match" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock x:Name="RoundOverview" Margin="0,8,0,4" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <TextBlock x:Name="RoundPerformance" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+        <local:LastMatchGoals x:Name="LastGoals"/>
+      </StackPanel>
+      <StackPanel x:Name="MetricTiles" Visibility="Collapsed"/>
+      <WrapPanel x:Name="TrendFilters" Visibility="Collapsed" Margin="0,0,0,10">
         <ComboBox x:Name="Range" Width="140" Margin="0,0,8,7" SelectedIndex="1"
                   SelectionChanged="ScopeChanged" AutomationProperties.Name="Zeitraum">
           <ComboBoxItem Content="Letzte 7 Tage" Tag="7"/>
@@ -27,7 +37,7 @@
           <ComboBoxItem x:Name="PlayerTwoChoice" Content="Spieler 2" Tag="spieler2"/>
         </ComboBox>
       </WrapPanel>
-      <Border Style="{StaticResource Card}">
+      <Border x:Name="TrendContent" Style="{StaticResource Card}" Visibility="Collapsed">
         <StackPanel>
           <DockPanel Margin="0,0,0,8">
             <Button DockPanel.Dock="Right" Content="Zoom zurücksetzen" Click="ResetZoom"/>
@@ -56,7 +66,7 @@
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="Spielervergleich" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
+          <TextBlock x:Name="ComparisonTitle" Text="Gesamtübersicht" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
           <DataGrid x:Name="Comparison" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                     RowBackground="{DynamicResource Panel}" Background="{DynamicResource Panel}"
                     Foreground="{DynamicResource Foreground}" HorizontalGridLinesBrush="{DynamicResource Line}"

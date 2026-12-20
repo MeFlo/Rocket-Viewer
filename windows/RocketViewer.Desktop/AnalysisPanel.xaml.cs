@@ -23,7 +23,7 @@ public partial class AnalysisPanel : UserControl
     }
     sealed record Session(string player,string session_id,DateTime? started_at,DateTime? ended_at,bool? uncertain);
     sealed record Page(Match[] matches,Session[] sessions,int? next);
-    sealed record Row(DateTime Datum,string Spieler,string Typ,string Art,int? Playlist,string? Arena,string Ergebnis,
+    sealed record Row(DateTime Datum,string Spieler,string Team,string Typ,string Art,int? Playlist,string? Arena,string Ergebnis,
         string Qualität,int? Tore,int? Schüsse,int? Vorlagen,int? Paraden,int? Punkte,int? Kontakte,int? Demos,string Dauer,string Aktiv,string Bots,string Wiedereintritt);
     sealed record Preset(string[] options,DateTime? start,DateTime? end,string count);
     readonly Dictionary<Row,Match> byRow=new(ReferenceEqualityComparer.Instance);
@@ -59,7 +59,7 @@ public partial class AnalysisPanel : UserControl
         Choice("Alle Playlists");
         Choice("Alle Sessions");
         Choice("Alle Team-Sessions");
-        Chart.ItemsSource=new[]{"Siegquote nach Uhrzeit","Ballkontakte","Torpositionen","Tore nach Tag","Tore nach Woche","Tore nach Monat"};
+        Chart.ItemsSource=new[]{"Siegquote nach Uhrzeit","Ballkontakte","Tor-Heatmap (Torfront)","Tore nach Tag","Tore nach Woche","Tore nach Monat"};
         Chart.SelectedIndex=0;
         try{
             foreach(var pair in JsonSerializer.Deserialize<Dictionary<string,Preset>>(File.ReadAllText(file))??new())presets[pair.Key]=pair.Value;
@@ -70,6 +70,9 @@ public partial class AnalysisPanel : UserControl
         Plot.MouseMove+=(_,e)=>{if(drag is Point a){var p=e.GetPosition(Plot);Plot.ScrollToHorizontalOffset(Plot.HorizontalOffset+a.X-p.X);Plot.ScrollToVerticalOffset(Plot.VerticalOffset+a.Y-p.Y);drag=p;}};
         Plot.MouseLeftButtonUp+=(_,_)=>{drag=null;Plot.ReleaseMouseCapture();};
     }
+    internal void UpdateTrends(Settings current, bool simulate, JsonArray recent) =>
+        Trends.Update(current, simulate ? "simulation" : "real", recent);
+
     internal void RefreshNames(Settings current){
         settings=current;
         board.SetNames(current);
@@ -195,7 +198,7 @@ public partial class AnalysisPanel : UserControl
             .GroupBy(m=>m.player).SelectMany(g=>g.Take(max)).OrderByDescending(m=>m.at).ToArray();
         byRow.Clear();
         foreach(var m in visible){
-            var row=new Row(m.at.ToLocalTime(),settings.NameFor(m.player),m.category switch{"ranked"=>"Ranked","casual"=>"Casual","turnier"=>"Turnier","training"=>"Training",_=>"Freies Spiel"},m.mode,m.playlist,m.arena,m.result,m.Quality,
+            var row=new Row(m.at.ToLocalTime(),settings.NameFor(m.player),LiveMatchState.TeamLabel(m.Stat("TeamNum")) ?? "Unbekannt",m.category switch{"ranked"=>"Ranked","casual"=>"Casual","turnier"=>"Turnier","training"=>"Training",_=>"Freies Spiel"},m.mode,m.playlist,m.arena,m.result,m.Quality,
                 m.Stat("Goals"),m.Stat("Shots"),m.Stat("Assists"),m.Stat("Saves"),m.Stat("Score"),m.Stat("Touches"),m.Stat("Demos"),
                 Duration(m.seconds),Duration(m.active),m.bot==true?"Ja":"–",m.rejoined?"Ja":"–");
             byRow[row]=m;
@@ -252,12 +255,14 @@ public partial class AnalysisPanel : UserControl
     void Compare(object s,SelectionChangedEventArgs e){
         if(Events==null)return;
         var selected=Table.SelectedItems.OfType<Row>().Where(byRow.ContainsKey).Select(r=>byRow[r]).ToArray();
-        Comparison.Text=string.Join("\n",selected.Select(m=>$"{m.at.ToLocalTime():g} · {settings.NameFor(m.player)} · {m.result} · {m.Stat("Goals")?.ToString()??"–"} Tore · {m.Stat("Score")?.ToString()??"–"} Punkte · {m.gaps} erkannte Zeitlücken"));
+        Comparison.Text=string.Join("\n",selected.Select(m=>$"{m.at.ToLocalTime():g} · {settings.NameFor(m.player)} · {LiveMatchState.TeamLabel(m.Stat("TeamNum")) ?? "Team unbekannt"} · {m.result} · {m.Stat("Goals")?.ToString()??"–"} Tore · {m.Stat("Shots")?.ToString()??"–"} Schüsse · {m.Stat("Saves")?.ToString()??"–"} Paraden · {m.Stat("Assists")?.ToString()??"–"} Vorlagen · {m.Stat("Demos")?.ToString()??"–"} Demos · {m.Stat("Touches")?.ToString()??"–"} Kontakte · {m.Stat("Score")?.ToString()??"–"} Punkte · {m.gaps} erkannte Zeitlücken"));
         foreach(var m in selected){
             if(m.supplemented)Comparison.Text+="\nFehlende Werte aus der zweiten Aufnahme ergänzt.";
             foreach(var gap in m.gapTimes??[])Comparison.Text+=$"\nAufzeichnungslücke {gap[0].ToLocalTime():T} – {gap[1].ToLocalTime():T}";
         }
-        Events.ItemsSource=selected.SelectMany(m=>m.events.Select(ev=>ev.at.ToLocalTime().ToString("HH:mm:ss")+"   "+Title(ev)+"   "+(ev.data["GoalSpeed"]?.GetValue<double>()*0.036)?.ToString("0.0 km/h"))).ToList();
+        Events.ItemsSource=selected.SelectMany(m=>m.events.Where(ev=>ev.@event!="GoalScored" || LiveEventFeed.IsGoal(ev.data)).Select(ev=>ev.at.ToLocalTime().ToString("HH:mm:ss")+"   "+settings.NameFor(m.player)+"   "+
+        (LiveEventFeed.From("", new DateTimeOffset(ev.at).ToString("O"), ev.@event, ev.data, settings.Player, "", settings:settings)?.Text ?? Title(ev))+
+        (LiveEventFeed.GoalSpeedKmh(ev.data) is double kmh ? $" · {kmh:0.0} km/h" : ""))).ToList();
         Draw();
     }
     static string Title(Event e)=>e.@event switch{
@@ -272,6 +277,8 @@ public partial class AnalysisPanel : UserControl
     void Draw(){
         if(Map==null||Chart.SelectedIndex<0)return;
         Map.Children.Clear();
+        if (GoalSide is not null) GoalSide.Visibility = Chart.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+        if (GoalTeamInfo is not null) GoalTeamInfo.Visibility = Chart.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         var rows=Table.SelectedItems.Count>0?Table.SelectedItems.OfType<Row>().Where(byRow.ContainsKey).Select(r=>byRow[r]).ToArray():visible.Where(m=>m.done).ToArray();
         void Box(double x,double y,double w,double h,double value,string tip){
             var r=new System.Windows.Shapes.Rectangle{Width=w,Height=h,Fill=new SolidColorBrush(Color.FromRgb(52,164,235)),Opacity=.14+.86*Math.Clamp(value,0,1),ToolTip=tip};
@@ -288,10 +295,55 @@ public partial class AnalysisPanel : UserControl
                 int wins=group.Count(m=>m.result=="Sieg");var (hour,day)=group.Key;
                 Box(36+hour*24,25+day*37,22,35,(double)wins/group.Count(),$"{hour} Uhr · {wins} von {group.Count()} gewonnen");
             }
-        }else if(Chart.SelectedIndex<3){
-            bool goals=Chart.SelectedIndex==2;
-            var points=rows.DistinctBy(m=>m.id).SelectMany(m=>m.events).Where(e=>e.@event==(goals?"GoalScored":"BallHit"))
-                .Select(e=>goals?e.data["ImpactLocation"]:e.data["Ball"]?["Location"]).Where(p=>p?["X"]!=null&&p["Y"]!=null)
+        }else if(Chart.SelectedIndex==2){
+            string perspective = Ix(0) switch { 1 => "spieler1", 2 => "spieler2", _ => settings.Player };
+            var groups = rows.GroupBy(m => m.id).ToArray();
+            var matchIds = groups.Select(group => group.Key).ToHashSet();
+            var withTeams = matches.Where(match => matchIds.Contains(match.id)).ToArray();
+            var teams = withTeams.Where(match => match.player == perspective)
+                .ToDictionary(match => match.id, match => match.Stat("TeamNum"));
+            int filter = GoalSide?.SelectedIndex ?? 0;
+            var goals = groups.SelectMany(group =>
+            {
+                var hits = group.Select(match => GoalHeatmapData.Points(match.events
+                    .Where(e => e.@event == "GoalScored").Select(e => new GoalSample(new DateTimeOffset(e.at), e.data))))
+                    .OrderByDescending(points => points.Count).First();
+                int? team = teams.GetValueOrDefault(group.Key);
+                return hits.Where(hit => filter switch
+                {
+                    1 => hit.BlueGoal,
+                    2 => !hit.BlueGoal,
+                    3 => LiveMatchState.IsTeamGoal(team, hit.BlueGoal) == true,
+                    4 => LiveMatchState.IsTeamGoal(team, hit.BlueGoal) == false,
+                    _ => true
+                });
+            }).ToArray();
+            if (GoalTeamInfo is not null)
+            {
+                var summary = Settings.Slots.Select(slot =>
+                {
+                    var played = withTeams.Where(match => match.player == slot).ToArray();
+                    if (played.Length == 0) return null;
+                    return settings.NameFor(slot) + ": " + (groups.Length == 1
+                        ? LiveMatchState.TeamLabel(played[0].Stat("TeamNum")) ?? "Team unbekannt"
+                        : $"{played.Count(match => match.Stat("TeamNum") == 0)} Blau · {played.Count(match => match.Stat("TeamNum") == 1)} Orange" +
+                            (played.Any(match => match.Stat("TeamNum") is not (0 or 1))
+                                ? $" · {played.Count(match => match.Stat("TeamNum") is not (0 or 1))} unbekannt" : ""));
+                }).OfType<string>();
+                GoalTeamInfo.Text = string.Join("    |    ", summary);
+            }
+            int unknown = groups.Count(group => teams.GetValueOrDefault(group.Key) is not (0 or 1));
+            string relative = filter is 3 or 4 ? $" · Sicht von {settings.NameFor(perspective)}" +
+                (unknown > 0 ? $" · {unknown} ohne Teamzuordnung ausgefiltert" : "") : "";
+            Legend.Text = $"{goals.Length} bestätigte Treffer · {groups.Length} ausgewählte Matches · Blick vom Spielfeld{relative}";
+            if(goals.Length == 0) Text(16,24,"Keine bestätigten Torpositionen für diese Auswahl.");
+            else{
+                var heat = new Image { Source = LastMatchGoals.DensityImage(goals), Width = 580, Height = 208, Stretch = Stretch.Fill };
+                Canvas.SetLeft(heat,25); Canvas.SetTop(heat,24); Map.Children.Add(heat);
+            }
+        }else if(Chart.SelectedIndex==1){
+            var points=rows.DistinctBy(m=>m.id).SelectMany(m=>m.events).Where(e=>e.@event=="BallHit")
+                .Select(e=>e.data["Ball"]?["Location"]).Where(p=>p?["X"]!=null&&p["Y"]!=null)
                 .Select(p=>(x:p!["X"]!.GetValue<double>(),y:p["Y"]!.GetValue<double>())).ToArray();
             Legend.Text=$"{points.Length} Positionen · gesamtes Match, eine Quelle je Match · X horizontal, Y vertikal · Skala nach beobachteter Ausdehnung";
             double scale=Math.Max(1,points.Select(p=>Math.Max(Math.Abs(p.x),Math.Abs(p.y))).DefaultIfEmpty().Max());
