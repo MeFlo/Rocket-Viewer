@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rocket Viewer · Serververwaltung</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+      --base: #10141c; --panel: #1a2230; --text: #f1f5fc; --muted: #b0bed1; --border: #3d4b63;
+      --action: #a6c8ff; --action-text: #15243b; --focus: #88b5ff; }
+    @media (prefers-color-scheme: light) {
+      :root { color-scheme: light; --base: #f2f5fb; --panel: #fff; --text: #19243a;
+        --muted: #415575; --border: #bdc9dc; --action: #23549d; --action-text: #fff; --focus: #20519a; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--base); color: var(--text); }
+    main { max-width: 62rem; margin-inline: auto; padding: clamp(1rem, 3.8vw, 2.5rem); }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; flex-wrap: wrap; margin-bottom: 1.3rem; }
+    h1 { font-size: clamp(1.6rem, 4vw, 2.35rem); margin: 0; letter-spacing: -.025em; }
+    h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
+    p { margin: .35rem 0 0; }
+    .card { padding: clamp(.85rem, 3vw, 1.35rem); border: 1px solid var(--border); background: var(--panel); border-radius: .4rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+    .wide { margin-top: .75rem; }
+    .value { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .muted, th { color: var(--muted); }
+    .actions { display: flex; align-items: flex-end; gap: .55rem; flex-wrap: wrap; }
+    button, input { font: inherit; border: 1px solid var(--border); border-radius: .3rem; padding: .5rem .85rem; min-height: 44px; }
+    button { color: var(--text); background: var(--panel); cursor: pointer; }
+    button[type=submit] { background: var(--action); color: var(--action-text); font-weight: 650; border-color: transparent; }
+    input { color: var(--text); background: var(--base); width: 100%; }
+    label { flex: 1 1 14rem; max-width: 30rem; }
+    label span { display: block; margin-bottom: .35rem; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    table { text-align: left; width: 100%; border-collapse: collapse; }
+    th, td { padding: .55rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+    th:first-child, td:first-child { padding-right: .65rem; }
+    [hidden] { display: none !important; }
+  </style>
+  <script type="module" src="/admin/admin-ui.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Rocket Viewer</h1>
+        <p class="muted">Serververwaltung</p>
+      </div>
+      <div id="actions" class="actions" hidden>
+        <button id="refresh" type="button">Aktualisieren</button>
+        <button id="logout" type="button">Abmelden</button>
+      </div>
+    </header>
+    <section id="login" class="card" aria-labelledby="login-title">
+      <h2 id="login-title">Administrator anmelden</h2>
+      <form class="actions">
+        <label><span>Admin-Token</span>
+          <input id="token" type="password" maxlength="128" minlength="32" autocomplete="off" required>
+        </label>
+        <button type="submit">Anmelden</button>
+      </form>
+    </section>
+    <p id="status" role="status" class="muted"></p>
+    <div id="dashboard" hidden>
+      <section class="grid" aria-label="Serverstatus">
+        <article class="card"><h2>Datenbank</h2><p id="db" class="value">–</p></article>
+        <article class="card"><h2>Upload-Speicher</h2><p id="storage" class="value">–</p></article>
+        <article class="card"><h2>Aktive Uploads</h2><p id="uploads" class="value">–</p></article>
+      </section>
+      <section class="card wide" aria-labelledby="players-title">
+        <h2 id="players-title">Spielerverbindungen</h2>
+        <table>
+          <thead><tr><th>Spieler</th><th>Status</th><th>Letzter Kontakt</th></tr></thead>
+          <tbody id="players"></tbody>
+        </table>
+      </section>
+      <section class="card wide" aria-labelledby="records-title">
+        <h2 id="records-title">Aufzeichnungen</h2>
+        <table>
+          <thead><tr><th>Quelle</th><th>Matches</th><th>Sessions</th></tr></thead>
+          <tbody id="records"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

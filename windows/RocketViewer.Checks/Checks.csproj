@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../RocketViewer.Desktop/Settings.cs" Link="Settings.cs"/>
+    <Compile Include="../RocketViewer.Desktop/GameCapture.cs" Link="GameCapture.cs"/>
+    <Compile Include="../RocketViewer.Desktop/OpponentSeries.cs" Link="OpponentSeries.cs"/>
+    <Compile Include="../RocketViewer.Desktop/LiveEventFeed.cs" Link="LiveEventFeed.cs"/>
+    <Compile Include="../RocketViewer.Desktop/LiveMatchState.cs" Link="LiveMatchState.cs"/>
+    <Compile Include="../RocketViewer.Desktop/ViewerClient.cs" Link="ViewerClient.cs"/>
+  </ItemGroup>
+</Project>

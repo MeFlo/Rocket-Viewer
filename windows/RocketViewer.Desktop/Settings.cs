@@ -1,0 +1,88 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace RocketViewer;
+
+internal sealed class Settings
+{
+    public string Player { get; set; } = "spieler1";
+    public string Token { get; set; } = "";
+    public string Server { get; set; } = "https://rocket.flogoe.de";
+    public Dictionary<string, string> Accounts { get; set; } = new();
+    public Dictionary<string, string> PlayerNames { get; set; } = new();
+    public int ConfigurationVersion { get; set; }
+    public Dictionary<int, string> VerifiedPlaylists { get; set; } = new()
+    {
+        [1] = "casual", [2] = "casual", [3] = "casual",
+        [10] = "ranked", [11] = "ranked", [13] = "ranked", [34] = "turnier"
+    };
+    public int GamePort { get; set; } = 49124;
+    public bool LightTheme { get; set; }
+    public bool FullScreen { get; set; }
+    public bool AutomaticViews { get; set; } = true;
+    public bool GoalNotice { get; set; } = true;
+    public bool AutoStart { get; set; }
+    public string Installation { get; set; } = "";
+    public string? OwnAccount => Accounts.GetValueOrDefault(Player);
+
+    internal static readonly string Root = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RocketViewer", "Windows");
+    internal static readonly string Pathname = Path.Combine(Root, "settings.json");
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    internal static readonly string[] Slots = ["spieler1", "spieler2"];
+
+    internal static Settings Read(string path)
+    {
+        var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Json)
+            ?? throw new InvalidDataException("Leere Konfiguration.");
+        if (settings.ConfigurationVersion < 1)
+        {
+            settings.VerifiedPlaylists.TryAdd(34, "turnier");
+            settings.ConfigurationVersion = 1;
+        }
+        return settings;
+    }
+
+    internal string NameFor(string slot) =>
+        DisplayName(PlayerNames.GetValueOrDefault(slot)) ?? (slot == "spieler2" ? "Spieler 2" : "Spieler 1");
+
+    internal static string? DisplayName(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        string name = new string(text.Trim().Where(character => !char.IsControl(character)).Take(48).ToArray()).Trim();
+        return name.Length > 0 ? name : null;
+    }
+
+    internal string? Validate(bool requireAccount)
+    {
+        if (!Slots.Contains(Player)) return "Wähle Spieler 1 oder Spieler 2.";
+        if (!Uri.TryCreate(Server, UriKind.Absolute, out var address) ||
+            (address.Scheme != "https" && !(address.IsLoopback && address.Scheme == "http")) ||
+            address.AbsolutePath != "/" || address.UserInfo.Length != 0 ||
+            address.Query.Length != 0 || address.Fragment.Length != 0)
+            return "Trage die HTTPS-Adresse des Servers ohne Pfad ein.";
+        if (!Regex.IsMatch(Token, @"^[A-Za-z0-9_-]{32,128}$")) return "Trage deinen Spielertoken ein.";
+        if (requireAccount && string.IsNullOrEmpty(OwnAccount)) return "Trage deine PrimaryId ein oder lies sie im Match aus.";
+        if (Accounts.Any(pair => !Slots.Contains(pair.Key) ||
+            !Regex.IsMatch(pair.Value, @"^(Steam|Epic)\|[a-zA-Z0-9_-]{1,80}\|\d{1,2}$", RegexOptions.IgnoreCase)))
+            return "Die PrimaryId muss das Format Steam|ID|0 oder Epic|ID|0 haben.";
+        return GamePort is < 1 or > 65535 ? "Der lokale Stats-API-Port ist ungültig." : null;
+    }
+
+    internal void Save()
+    {
+        Directory.CreateDirectory(Root);
+        string temporary = Pathname + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this, Json));
+        File.Move(temporary, Pathname, overwrite: true);
+    }
+
+    internal void ApplyAutoStart()
+    {
+        using var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        if (AutoStart && Environment.ProcessPath is string exe)
+            run.SetValue("RocketViewer", $"\"{exe}\" --background");
+        else run.DeleteValue("RocketViewer", throwOnMissingValue: false);
+    }
+}

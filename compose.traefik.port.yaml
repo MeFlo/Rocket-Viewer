@@ -1,0 +1,8 @@
+services:
+  server:
+    labels:
+      traefik.http.routers.rocket-viewer-external.rule: Host(`${RV_EXTERNAL_DOMAIN:?Externe Rocket-Viewer-Domain fehlt}`) && (PathPrefix(`/api/`) || Path(`/health`))
+      traefik.http.routers.rocket-viewer-external.entrypoints: ${TRAEFIK_EXTERNAL_ENTRYPOINT:-rocketexternal}
+      traefik.http.routers.rocket-viewer-external.tls: "true"
+      traefik.http.routers.rocket-viewer-external.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Traefik-Zertifikatsresolver fehlt}
+      traefik.http.routers.rocket-viewer-external.service: rocket-viewer

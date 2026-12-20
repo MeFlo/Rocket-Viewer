@@ -1,0 +1,237 @@
+<Window x:Class="RocketViewer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:RocketViewer"
+        Title="Rocket Viewer" Width="1150" Height="750" MinWidth="720" MinHeight="480"
+        Icon="Assets/RocketViewer.ico" WindowStartupLocation="CenterScreen" Background="{DynamicResource Background}"
+        Foreground="{DynamicResource Foreground}" FontFamily="Segoe UI" FontSize="14">
+  <DockPanel Margin="24,18">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+      <TextBlock Text="Rocket Viewer" FontWeight="SemiBold" FontSize="29"/>
+      <TextBlock x:Name="HeaderStatus" Text="Einrichtung erforderlich" Foreground="{DynamicResource Muted}" Margin="0,5,0,0"/>
+    </StackPanel>
+    <TabControl x:Name="Views" SelectionChanged="NavigationChanged" Background="{DynamicResource Background}"
+                BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+      <TabItem x:Name="HomeTab" Header="Übersicht">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Spieler und Verbindung" FontSize="21" FontWeight="SemiBold"/>
+                <TextBlock x:Name="HomePlayers" Text="Spielerslots werden geladen." TextWrapping="Wrap" Margin="0,12,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Letztes gespeichertes Match" FontSize="21" FontWeight="SemiBold"/>
+                <TextBlock x:Name="HomeMatch" Text="Noch kein Match vorhanden." Margin="0,12,0,0"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="LiveTab" Header="Live">
+        <DockPanel>
+          <Border Style="{StaticResource Card}" DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="14,10">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                <TextBlock x:Name="FeedStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                <TextBlock Text="Letzte Ereignisse" FontWeight="SemiBold" FontSize="18"/>
+              </DockPanel>
+              <TextBlock x:Name="EmptyFeed" Text="Noch keine Ereignisse im aktuellen Match."
+                         Padding="0,4,0,3" Foreground="{DynamicResource Muted}"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="186">
+                <ItemsControl x:Name="LiveFeed">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,5">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="75"/>
+                            <ColumnDefinition Width="108"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="100"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Clock}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Badge}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding Kind}" Value="demo">
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryAccent}"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap" Padding="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding Personal}" Value="True">
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <TextBlock Grid.Column="3" Text="{Binding Source}" Foreground="{DynamicResource Muted}" FontSize="12"
+                                     TextAlignment="Right" Padding="0,0,4,0" VerticalAlignment="Center"/>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock x:Name="LiveRelation" Text="Warte auf ein Match" Foreground="{DynamicResource Muted}" Margin="0,0,0,14"/>
+            <TextBlock x:Name="OpponentRun" Foreground="{DynamicResource Accent}" Margin="0,0,0,12" Visibility="Collapsed"/>
+            <Border x:Name="SharedScoreboard" Style="{StaticResource Card}" Visibility="Collapsed"
+                    AutomationProperties.Name="Gemeinsamer Spielstand">
+              <StackPanel>
+                <TextBlock x:Name="SharedClock" Text="Spielzeit unbekannt" HorizontalAlignment="Center"
+                           FontSize="16" Foreground="{DynamicResource Muted}"/>
+                <Grid HorizontalAlignment="Center" Margin="0,3,0,2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0" MinWidth="100" Margin="0,0,16,0">
+                    <TextBlock x:Name="BlueScore" Text="–" FontSize="66" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Blau" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text=":" FontSize="48" Foreground="{DynamicResource Muted}"
+                             Margin="6,9,6,0" VerticalAlignment="Top"/>
+                  <StackPanel Grid.Column="2" MinWidth="100" Margin="16,0,0,0">
+                    <TextBlock x:Name="OrangeScore" Text="–" FontSize="66" FontWeight="SemiBold"
+                               Foreground="{DynamicResource SecondaryAccent}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Orange" Foreground="{DynamicResource SecondaryAccent}" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <UniformGrid Columns="2">
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock x:Name="OwnPlayerTitle" Text="Mein Spiel" FontSize="19" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="OwnScore" Text="– : –" FontSize="58" Foreground="{DynamicResource Accent}" Margin="0,8"/>
+                  <TextBlock x:Name="OwnMatchStatus" Foreground="{DynamicResource Muted}" Margin="0,0,0,5"/>
+                  <TextBlock x:Name="OwnClock" Text="Spielzeit unbekannt"/>
+                  <TextBlock x:Name="OwnStats" Text="Warte auf Matchdaten" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock x:Name="OtherPlayerTitle" Text="Anderer Spieler" FontSize="19" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="OtherScore" Text="– : –" FontSize="58" Foreground="{DynamicResource Accent}" Margin="0,8"/>
+                  <TextBlock x:Name="OtherMatchStatus" Foreground="{DynamicResource Muted}" Margin="0,0,0,5"/>
+                  <TextBlock x:Name="OtherClock" Text="Spielzeit unbekannt"/>
+                  <TextBlock x:Name="OtherStats" Text="Status unbekannt" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                </StackPanel>
+              </Border>
+            </UniformGrid>
+            <Border x:Name="GoalCard" Style="{StaticResource Card}" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="Tor" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                <TextBlock x:Name="GoalText" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBlock x:Name="GoalLiveScore" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="HistoryTab" Header="Matchhistorie">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <ComboBox x:Name="Category" Margin="0,0,12,0" Padding="8,4" SelectedIndex="0"
+                      SelectionChanged="HistoryFilterChanged" AutomationProperties.Name="Kategorie">
+              <ComboBoxItem Content="Alle Kategorien" Tag=""/>
+              <ComboBoxItem Content="Casual" Tag="casual"/>
+              <ComboBoxItem Content="Ranked" Tag="ranked"/>
+              <ComboBoxItem Content="Turnier" Tag="turnier"/>
+            </ComboBox>
+            <CheckBox x:Name="FinishedOnly" Content="Nur abgeschlossene Matches" Checked="HistoryChecked" Unchecked="HistoryChecked"/>
+          </WrapPanel>
+          <Border Style="{StaticResource Card}" DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock x:Name="MatchDetails" Text="Wähle ein Match aus." TextWrapping="Wrap"/>
+          </Border>
+          <DataGrid x:Name="History" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                    SelectionMode="Single" AlternationCount="2" SelectionChanged="MatchSelected"
+                    Background="{DynamicResource Background}" RowBackground="{DynamicResource Panel}"
+                    AlternatingRowBackground="{DynamicResource Background}" Foreground="{DynamicResource Foreground}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Letzte Aufzeichnung" Binding="{Binding LocalTime, StringFormat=g}" Width="2*"/>
+              <DataGridTextColumn Header="Kategorie" Binding="{Binding GermanCategory}" Width="*"/>
+              <DataGridTextColumn Header="Spielstand" Binding="{Binding Score}" Width="*"/>
+              <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="2*"/>
+              <DataGridTextColumn Header="Quellen" Binding="{Binding Sources}" Width="*"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Statistik">
+        <local:StatisticsPanel x:Name="Analytics"/>
+      </TabItem>
+      <TabItem x:Name="SettingsTab" Header="Einstellungen">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel MaxWidth="690" HorizontalAlignment="Left">
+            <TextBlock Text="Spielerslot"/>
+            <ComboBox x:Name="Player" Margin="0,4,0,11" Padding="5" AutomationProperties.Name="Spielerslot">
+              <ComboBoxItem Content="Spieler 1"/>
+              <ComboBoxItem Content="Spieler 2"/>
+            </ComboBox>
+            <TextBlock Text="Anzeigename für Spieler 1"/>
+            <TextBox x:Name="PlayerOneName" MaxLength="48" AutomationProperties.Name="Anzeigename Spieler 1"/>
+            <TextBlock Text="Anzeigename für Spieler 2"/>
+            <TextBox x:Name="PlayerTwoName" MaxLength="48" AutomationProperties.Name="Anzeigename Spieler 2"/>
+            <TextBlock Text="HTTPS-Serveradresse"/>
+            <TextBox x:Name="Server" AutomationProperties.Name="Serveradresse"/>
+            <TextBlock Text="Spielertoken"/>
+            <PasswordBox x:Name="Token" AutomationProperties.Name="Spielertoken"/>
+            <TextBlock Text="Eigene PrimaryId"/>
+            <TextBox x:Name="Account" AutomationProperties.Name="Eigene PrimaryId"/>
+            <TextBlock Text="Anzeigename im laufenden Match"/>
+            <TextBox x:Name="DisplayName" AutomationProperties.Name="Anzeigename im Spiel"/>
+            <Button Content="Eigenes Konto auslesen" HorizontalAlignment="Left" Click="ProbeAccount"/>
+            <TextBlock Text="Rocket-League-Installationsordner"/>
+            <TextBox x:Name="InstallPath" AutomationProperties.Name="Installationsordner"/>
+            <WrapPanel Margin="0,0,0,6">
+              <Button Content="Ordner auswählen" Click="SelectInstall"/>
+              <Button Content="Stats API einrichten" Click="ConfigureGame"/>
+              <Button Content="Vorhandene client.json importieren" Click="ImportConfig"/>
+            </WrapPanel>
+            <TextBlock Text="Freigegebene Playlists als ID=Kategorie, eine pro Zeile"/>
+            <TextBox x:Name="Playlists" AcceptsReturn="True" MinHeight="100" AutomationProperties.Name="Freigegebene Playlists"/>
+            <CheckBox x:Name="LightMode" Content="Helles Design"/>
+            <CheckBox x:Name="Fullscreen" Content="Vollbild"/>
+            <CheckBox x:Name="AutoStart" Content="Bei Windows-Anmeldung im Infobereich starten"/>
+            <CheckBox x:Name="AutoViews" Content="Automatisch zwischen Übersicht, Live und Matchhistorie wechseln"/>
+            <CheckBox x:Name="GoalAlerts" Content="Kurzen Torhinweis anzeigen"/>
+            <Button Content="Speichern und starten" HorizontalAlignment="Left" Click="SaveSettings"/>
+            <TextBlock x:Name="SettingsResult" TextWrapping="Wrap" Margin="0,4,0,16"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Diagnose">
+        <StackPanel>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Erfassung und Upload" FontSize="21" FontWeight="SemiBold"/>
+              <TextBlock x:Name="Diagnostics" Text="Noch keine Verbindung." TextWrapping="Wrap" Margin="0,12,0,0"/>
+            </StackPanel>
+          </Border>
+          <WrapPanel>
+            <Button x:Name="SimulationButton" Content="Simulation starten" Click="ToggleSimulation"/>
+            <Button x:Name="OfflineButton" Content="Serverausfall simulieren" IsEnabled="False" Click="ToggleOffline"/>
+          </WrapPanel>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

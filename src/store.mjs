@@ -48,10 +48,30 @@ export async function migrate(pool) {
     await db.query('CREATE TABLE IF NOT EXISTS schema_versions (version integer PRIMARY KEY)');
     const installed = await db.query('SELECT coalesce(max(version), 0) as version FROM schema_versions');
     const version = installed.rows[0].version;
-    if (version > 1) throw new Error('Das Datenbankschema ist neuer als diese Serverversion.');
+    if (version > 2) throw new Error('Das Datenbankschema ist neuer als diese Serverversion.');
     if (version === 0) {
       await db.query(initialSchema);
       await db.query('INSERT INTO schema_versions VALUES (1)');
+    }
+    if (version < 2) {
+      await db.query(`
+        CREATE TABLE capture_match_events (
+          source text NOT NULL,
+          player text NOT NULL,
+          batch_id uuid NOT NULL,
+          ordinal integer NOT NULL,
+          match_guid text NOT NULL,
+          at timestamptz NOT NULL,
+          event text NOT NULL,
+          data jsonb NOT NULL,
+          PRIMARY KEY (source, player, batch_id, ordinal)
+        )
+      `);
+      await db.query(`
+        CREATE INDEX capture_match_events_latest
+        ON capture_match_events (source, player, match_guid, at DESC, batch_id, ordinal)
+      `);
+      await db.query('INSERT INTO schema_versions VALUES (2)');
     }
     await db.query('COMMIT');
   } catch (error) {
@@ -61,6 +81,10 @@ export async function migrate(pool) {
     db.release();
   }
 }
+
+const feedEvents = new Set([
+  'GoalScored', 'StatfeedEvent', 'CrossbarHit', 'RoundStarted', 'MatchEnded', 'PlayerJoined', 'PlayerLeft',
+]);
 
 function summarizeBatch(records) {
   const matches = new Map();
@@ -113,6 +137,17 @@ export async function persistBatch(pool, player, batch) {
       await db.query('ROLLBACK');
       return known.rows[0]?.digest === digest;
     }
+
+    const feed = batch.records.flatMap((record, ordinal) =>
+      record.matchGuid && feedEvents.has(record.event) ? [{
+        ordinal, match_guid: record.matchGuid, at: record.at, event: record.event, data: record.data,
+      }] : []);
+    if (feed.length) await db.query(`
+      INSERT INTO capture_match_events (source, player, batch_id, ordinal, match_guid, at, event, data)
+      SELECT $1, $2, $3, ordinal, match_guid, at, event, data
+      FROM jsonb_to_recordset($4::jsonb)
+        AS e(ordinal integer, match_guid text, at timestamptz, event text, data jsonb)
+    `, [source, player, id, JSON.stringify(feed)]);
 
     const { matches, sessions } = summarizeBatch(batch.records);
     for (const [sessionId, session] of sessions) {
@@ -169,11 +204,24 @@ export async function live(pool, source, player) {
     WHERE p.source = $1
     ORDER BY p.player
   `, [source]);
-  return rows.map(({ player, online, match_guid, state_at, state, ended_at, left_at }) => ({
-    player, online, matchGuid: match_guid, at: state_at, state,
-    inMatch: Boolean(online && state_at && !ended_at && (!left_at || state_at > left_at)
-      && Math.abs(Date.now() - state_at.getTime()) < 12000),
+  return Promise.all(rows.map(async ({ player: slot, online, match_guid, state_at, state, ended_at, left_at }) => {
+    const inMatch = Boolean(online && state_at && !ended_at && (!left_at || state_at > left_at)
+      && Math.abs(Date.now() - state_at.getTime()) < 12000);
+    const events = slot !== player && inMatch && match_guid ? await latestEvents(pool, source, slot, match_guid) : [];
+    return {
+      player: slot, online, matchGuid: match_guid, at: state_at, state, inMatch, events,
+    };
   }));
+}
+
+async function latestEvents(pool, source, player, matchGuid) {
+  const { rows } = await pool.query(`
+    SELECT concat(batch_id, ':', ordinal) AS id, match_guid AS "matchGuid", at, event, data
+    FROM capture_match_events
+    WHERE source = $1 AND player = $2 AND match_guid = $3
+    ORDER BY at DESC, batch_id, ordinal DESC LIMIT 20
+  `, [source, player, matchGuid]);
+  return rows;
 }
 
 export async function recentMatches(pool, source) {
@@ -193,5 +241,15 @@ export async function databaseStatus(pool) {
     SELECT pg_database_size(current_database())::text AS database_bytes,
       pg_total_relation_size('capture_batches')::text AS batch_storage_bytes
   `);
-  return rows[0];
+  const recordings = await pool.query(`
+    SELECT source,
+      (SELECT count(DISTINCT match_guid)::int FROM match_sources m WHERE m.source = s.source) AS matches,
+      (SELECT count(*)::int FROM capture_sessions c WHERE c.source = s.source) AS sessions
+    FROM (VALUES ('real'), ('simulation')) s(source)
+  `);
+  const players = await pool.query(`
+    SELECT player, seen_at, seen_at > now() - interval '12 seconds' AS online
+    FROM player_presence WHERE source = 'real' ORDER BY player
+  `);
+  return { ...rows[0], recordings: recordings.rows, players: players.rows };
 }

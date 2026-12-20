@@ -1,0 +1,158 @@
+using System.Collections.Concurrent;
+using System.IO.Compression;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using RocketViewer;
+
+static void Require(bool expected, string message)
+{
+    if (!expected) throw new Exception(message);
+}
+
+var builder = WebApplication.CreateBuilder();
+builder.Logging.ClearProviders();
+builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+await using var server = builder.Build();
+var data = new ConcurrentDictionary<string, JsonNode>();
+server.MapGet("/api/version", () => new { version = 1 });
+server.MapGet("/api/live", () => new { players = System.Array.Empty<object>() });
+server.MapGet("/api/matches", () => new { matches = System.Array.Empty<object>() });
+server.MapPost("/api/batches", async (HttpContext http) =>
+{
+    Require(http.Request.Headers.Authorization == "Bearer " + new string('a', 48), "Token fehlt.");
+    using var gzip = new GZipStream(http.Request.Body, CompressionMode.Decompress);
+    var batch = (await JsonNode.ParseAsync(gzip))!;
+    Require(batch["source"]?.GetValue<string>() == "simulation", "Die Quelle wurde vermischt.");
+    Require(batch["version"]?.GetValue<int>() == 1, "Protokollversion stimmt nicht.");
+    var records = batch["records"]!.AsArray();
+    Require(records.Count is > 0 and <= 128, "Paketgrenze stimmt nicht.");
+    foreach (var record in records)
+    {
+        string captureTime = record!["at"]!.GetValue<string>();
+        Require(captureTime.EndsWith('Z') && captureTime.Length == 24, "Zeitstempel ist nicht UTC mit Millisekunden.");
+        Require(Guid.TryParse(record["sessionId"]!.GetValue<string>(), out _), "Die Session-ID fehlt.");
+    }
+    string id = batch["id"]!.GetValue<string>();
+    data.TryAdd(id, batch);
+    return new { id, committed = true };
+});
+
+var settings = new Settings
+{
+    Player = "spieler1", Token = new string('a', 48),
+    Accounts = new() { ["spieler1"] = "Steam|9876|0" }
+};
+var capture = new GameCapture(settings);
+string match = Guid.NewGuid().ToString();
+string session = Guid.NewGuid().ToString();
+JsonObject Packet(string kind, int playlist = 2, int target = 1) => new()
+{
+    ["Event"] = kind,
+    ["Data"] = new JsonObject
+    {
+        ["MatchGuid"] = match,
+        ["Players"] = new JsonArray(
+            new JsonObject { ["PrimaryId"] = "Steam|9876|0", ["Name"] = "Eigen", ["TeamNum"] = 0, ["Shortcut"] = 1, ["Boost"] = 78 },
+            new JsonObject { ["PrimaryId"] = "Epic|xyz|0", ["Name"] = "Fremd", ["TeamNum"] = 1, ["Shortcut"] = 2 }),
+        ["Game"] = new JsonObject
+        {
+            ["PlaylistId"] = playlist, ["bHasTarget"] = true,
+            ["Target"] = new JsonObject { ["Shortcut"] = target, ["TeamNum"] = 0 }
+        }
+    }
+};
+
+Require(capture.Parse(Packet("UpdateState", 6), session) is null, "Privates Match wurde erfasst.");
+Require(capture.Parse(Packet("UpdateState", 34), session)?.MatchType == "turnier", "Offizielle Turnier-Playlist fehlt.");
+Require(capture.Parse(Packet("UpdateState", 22), session) is null, "Ungeprüftes benutzerdefiniertes Turnier wurde erfasst.");
+Require(capture.Parse(Packet("UpdateState", target: 2), session) is null, "Fremdes Kameraziel wurde erfasst.");
+var tick = capture.Parse(Packet("UpdateState"), session);
+Require(tick is not null, "Eigenes Kameraziel führte zur Ablehnung.");
+Require(GameCapture.Integer(tick!.Data["Game"] as JsonObject, "PlaylistId") == 2, "Bereinigte numerische Live-Felder müssen lesbar bleiben.");
+var goal = Packet("GoalScored");
+goal["Data"]!["Scorer"] = new JsonObject { ["Name"] = "Eigen", ["Shortcut"] = 1, ["TeamNum"] = 0 };
+Require(capture.Parse(goal, session)?.Data["Scorer"]?["PlayerSlot"]?.GetValue<string>() == "spieler1", "Torschütze mit Match-Kürzel wurde nicht dem eigenen Spielerslot zugeordnet.");
+var demoPacket = Packet("StatfeedEvent");
+demoPacket["Data"]!["EventName"] = "Demolish";
+demoPacket["Data"]!["MainTarget"] = new JsonObject { ["Name"] = "BallBump42", ["Shortcut"] = 2, ["TeamNum"] = 1 };
+demoPacket["Data"]!["SecondaryTarget"] = new JsonObject { ["Name"] = "Eigen", ["Shortcut"] = 1, ["TeamNum"] = 0 };
+var incomingDemo = capture.Parse(demoPacket, session)!;
+var localDemo = LiveEventFeed.From("local", incomingDemo.At, incomingDemo.Event, incomingDemo.Data, "spieler1", "Mein Match",
+    incomingDemo.LocalDemolisherName);
+Require(localDemo?.Text == "Du wurdest von BallBump42 zerstört.", "Name des Gegners fehlt in der lokalen Demolierungsanzeige.");
+string storedDemo = JsonSerializer.Serialize(incomingDemo, Settings.Json);
+Require(!storedDemo.Contains("BallBump42"), "Name des Gegners wurde für den Upload serialisiert.");
+var remoteDemo = LiveEventFeed.From("remote", incomingDemo.At, incomingDemo.Event, incomingDemo.Data, "spieler1", "Anderes Match");
+Require(remoteDemo?.Text.Contains("BallBump42") == false, "Die Serveransicht hat einen Gegnernamen angezeigt.");
+var json = JsonSerializer.Serialize(tick, Settings.Json);
+Require(!json.Contains("PrimaryId") && !json.Contains("Fremd") && !json.Contains("Boost"), "Fremd- oder Zuschauerfelder blieben erhalten.");
+Require(capture.Parse(Packet("MatchEnded"), session) is { Data.Count: 0 }, "Leerer Abschluss darf keinen Sieger eintragen.");
+capture.Parse(Packet("ReplayCreated"), session);
+Require(capture.Parse(Packet("UpdateState"), session) is null, "Geladenes Replay wurde erfasst.");
+var series = new OpponentSeries();
+static JsonArray Opponents(params string[] ids) => new(ids.Select(id =>
+    new JsonObject { ["PrimaryId"] = id, ["TeamNum"] = 1 }).ToArray());
+var team = Opponents("Steam|111|0", "Epic|222|0");
+Require(series.Observe("a", 2, 0, team) == 1, "Erstes Spiel falsch gezählt.");
+series.Complete("a");
+series.Interrupt("a");
+Require(series.Observe("b", 2, 0, Opponents("Epic|222|0", "Steam|111|0")) == 2, "Gleiche Gegner wurden nicht erkannt.");
+series.Complete("b");
+Require(series.Observe("c", 2, 0, Opponents("Steam|333|0", "Epic|222|0")) == 1, "Neuer Gegner hat die Serie nicht zurückgesetzt.");
+series.Interrupt("c");
+Require(series.Observe("d", 2, 0, team) == 1, "Abgebrochenes Spiel wurde überbrückt.");
+Require(series.Observe("d", 2, 0, Opponents("Steam|111|0")) is null, "Unvollständige Gegnerliste wurde als sicher gezählt.");
+Require(!JsonSerializer.Serialize(tick! with { OpponentRun = 8 }, Settings.Json).Contains("opponentRun"), "Lokaler Serienstand wurde serialisiert.");
+var demolition = LiveEventFeed.From("a", GameCapture.Now(), "StatfeedEvent", new JsonObject
+{
+    ["EventName"] = "Demolish", ["MainTarget"] = new JsonObject { ["Participant"] = 3 },
+    ["SecondaryTarget"] = new JsonObject { ["PlayerSlot"] = "spieler1" }
+}, "spieler1", "Mein Match");
+Require(demolition is { Kind: "demo", Personal: true } && demolition.Text.StartsWith("Du wurdest"),
+    "Eigene Demolierung wurde nicht als Zerstörung angezeigt.");
+var shot = LiveEventFeed.From("b", GameCapture.Now(), "StatfeedEvent", new JsonObject
+{
+    ["EventName"] = "ShotOnGoal", ["MainTarget"] = new JsonObject { ["PlayerSlot"] = "spieler1" }
+}, "spieler1", "Mein Match");
+Require(shot is { Kind: "shot", Personal: true }, "Schuss wurde nicht als Live-Ereignis erkannt.");
+var viewport = new LiveMatchState();
+var withScore = new CaptureRecord(GameCapture.Now(), session, "UpdateState", new JsonObject
+{
+    ["Game"] = new JsonObject { ["Teams"] = new JsonArray(new JsonObject { ["TeamNum"] = 0, ["Score"] = 4 },
+        new JsonObject { ["TeamNum"] = 1, ["Score"] = 2 }) }
+}, match, "casual");
+Require(LiveMatchState.SameMatch(match, match.ToUpperInvariant()) &&
+    !LiveMatchState.SameMatch(match, Guid.NewGuid().ToString()) && !LiveMatchState.SameMatch(null, null),
+    "Gemeinsamer Spielstand wurde anhand der Match-ID nicht zuverlässig erkannt.");
+Require(ReferenceEquals(LiveMatchState.PreferCompleteScore(new JsonObject(), withScore.Data), withScore.Data),
+    "Vollständiger geteilter Spielstand wurde nicht bevorzugt.");
+viewport.Update(withScore);
+viewport.Update(withScore with { Data = new JsonObject { ["Game"] = new JsonObject { ["TimeSeconds"] = 92 } } });
+Require(LiveMatchState.TeamScore(viewport.Snapshot!.Data, 0) == 4 && LiveMatchState.TeamScore(viewport.Snapshot.Data, 1) == 2,
+    "Ein Zwischenpaket ohne Teams löschte den Spielstand.");
+viewport.End(match, true);
+Require(!viewport.Active && viewport.Completed && LiveMatchState.TeamScore(viewport.Snapshot.Data, 0) == 4,
+    "Matchende löschte den Spielstand.");
+viewport.Update(withScore with { MatchGuid = Guid.NewGuid().ToString(), Data = new JsonObject() });
+Require(LiveMatchState.TeamScore(viewport.Snapshot!.Data, 0) is null, "Der Spielstand wurde ins nächste Match übernommen.");
+Require(!JsonSerializer.Serialize(withScore with { OwnDisplayName = "privater Anzeigename" }, Settings.Json).Contains("privater Anzeigename"),
+    "Der lokale Anzeigename wurde für den Upload serialisiert.");
+await server.StartAsync();
+settings.Server = server.Urls.Single();
+string directory = Path.Combine(Path.GetTempPath(), "RocketViewer-native-check-" + Guid.NewGuid().ToString("N"));
+var client = new ViewerClient(settings, true, directory);
+client.ToggleOffline();
+using var cancel = new CancellationTokenSource();
+var running = client.Run(cancel.Token);
+await Task.Delay(1700);
+Require(data.IsEmpty, "Simulierter Offline-Modus hat Daten übertragen.");
+var files = Directory.EnumerateFiles(directory, "*.batch", SearchOption.AllDirectories).ToArray();
+Require(files.Length > 0, "Offline-Puffer wurde nicht dauerhaft geschrieben.");
+string storedBatch = JsonNode.Parse(File.ReadAllText(files[0]))!["id"]!.GetValue<string>();
+client.ToggleOffline();
+for (int i = 0; i < 30 && !data.ContainsKey(storedBatch); i++) await Task.Delay(150);
+Require(data.ContainsKey(storedBatch), "Offline-Paket wurde nicht bestätigt.");
+cancel.Cancel();
+await running;
+Console.WriteLine("C#-Erfassung, Datenschutz, Zuschauerfilter, Replay-Sperre, Ereigniszuordnung und Offline-Wiederholung geprüft.");

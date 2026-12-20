@@ -56,7 +56,21 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal((await request('/api/batches', tokens.spieler1, changed)).status, 422);
   assert.equal((await request('/api/batches', tokens.spieler2, batch)).status, 200);
   assert.equal((await request('/api/batches', tokens.spieler2, { ...batch, source: 'simulation' })).status, 200);
+  const adminPage = await fetch(origin + '/admin');
+  assert.equal(adminPage.status, 200);
+  assert.match(adminPage.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(await adminPage.text(), /Administrator anmelden/);
+  assert.equal((await fetch(origin + '/admin/admin-ui.mjs')).status, 200);
+  assert.equal((await fetch(origin + '/admin/status')).status, 401);
   assert.equal((await request('/admin/status', tokens.spieler1)).status, 401);
+  const statusResponse = await request('/admin/status', adminToken);
+  assert.equal(statusResponse.status, 200);
+  const admin = await statusResponse.json();
+  assert.deepEqual(admin.recordings, [
+    { source: 'real', matches: 1, sessions: 2 },
+    { source: 'simulation', matches: 1, sessions: 1 },
+  ]);
+  assert.equal(admin.active_uploads, 0);
   assert.equal((await request('/api/matches?source=real', adminToken)).status, 401);
   const real = await (await request('/api/matches?source=real', tokens.spieler2)).json();
   const simulation = await (await request('/api/matches?source=simulation', tokens.spieler2)).json();
@@ -69,4 +83,27 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   const live = await (await request('/api/live?source=real', tokens.spieler1)).json();
   assert.equal(live.players.length, 2);
   assert.ok(live.players.every(player => player.inMatch));
+  const uploaded = { id: randomUUID(), version: 1, source: 'real', records: [
+    { at, sessionId, matchGuid, matchType: 'ranked', event: 'StatfeedEvent',
+      data: { EventName: 'Demolish', MainTarget: { Participant: 3 }, SecondaryTarget: { PlayerSlot: 'spieler2' } } },
+  ] };
+  assert.equal((await request('/api/batches', tokens.spieler2, uploaded)).status, 200);
+  const withEvents = await (await request('/api/live?source=real', tokens.spieler1)).json();
+  assert.equal(withEvents.players.find(player => player.player === 'spieler2').events[0].data.EventName, 'Demolish');
+  assert.equal(withEvents.players.find(player => player.player === 'spieler1').events.length, 0);
+  const ended = { id: randomUUID(), version: 1, source: 'real', records: [
+    { at, sessionId, matchGuid, matchType: 'ranked', event: 'UpdateState',
+      data: { Players: [{ PlayerSlot: 'spieler2', TeamNum: 0, Goals: 2, Shots: 4, Saves: 1 }] } },
+    { at, sessionId, matchGuid, matchType: 'ranked', event: 'MatchEnded', data: { WinnerTeamNum: 0 } },
+  ] };
+  assert.equal((await request('/api/batches', tokens.spieler2, ended)).status, 200);
+  const response = await request('/api/statistics?source=real&days=all&category=ranked', tokens.spieler1);
+  assert.equal(response.status, 200);
+  const stats = await response.json();
+  assert.equal(stats.totals.length, 1);
+  assert.equal(stats.totals[0].wins, 1);
+  assert.equal(stats.totals[0].goals_median, 2);
+  assert.equal(stats.totals[0].demolitions, null);
+  assert.equal(stats.days[0].shots, 4);
+  assert.equal((await request('/api/statistics?source=real&days=-1', tokens.spieler1)).status, 400);
 });

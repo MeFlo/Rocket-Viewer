@@ -21,6 +21,26 @@ Rocket Viewer erfasst die lokale Rocket-League-Stats-API für zwei Spielerkonten
 
 Die Datenbankmigration läuft beim Start. Spielerdaten liegen im benannten Volume `rocket_data`. Aktualisierungen erfolgen durch einen neuen Checkout und einen erneuten Compose-Start mit `--build`. Bei einem Versionskonflikt bleibt der noch nicht bestätigte Upload im lokalen Puffer.
 
+## Serververwaltung
+
+Auf dem Pi ist die Browseransicht unter `http://127.0.0.1:<RV_LOCAL_PORT>/admin` erreichbar. Melde dich mit `RV_ADMIN_TOKEN` aus der Server-`.env` an. Die Ansicht zeigt Datenbankgröße, Upload-Speicher, aktive Uploads, Spielerverbindungen sowie getrennte Match- und Sessionzählungen für echte und simulierte Daten.
+
+### Direkter HTTPS-Zugriff aus dem Heimnetz
+
+Für einen separaten LAN-Port 18080 in Traefiks **statischer** Konfiguration unter `entryPoints` `rocketadmin` mit `address: ":18080"` ergänzen. In Traefiks Docker-Compose unter `ports` den Port mit `"192.168.1.27:18080:18080"` an die LAN-Adresse des Pi binden. Die LAN-Adresse des Pi bei Bedarf ersetzen. Der Server selbst verwendet für den lokalen SSH-Zugang weiterhin die Loopback-Adresse. Für den Admin-Port ist keine WAN-Portweiterleitung nötig.
+
+In der `.env` des Rocket-Viewer-Stacks `RV_ADMIN_ALLOWED_CIDRS` auf das Netz des Verwaltungs-PCs setzen, beispielsweise `192.168.1.0/24`. Traefik neu erstellen und den Rocket-Viewer-Stack mit der zusätzlichen Datei `compose.traefik.admin.yaml` aktualisieren. Die bisher benötigten Compose-Dateien für den externen Zugang von Spieler 2 in der Startzeile beibehalten. Der Browser verwendet danach `https://rocket.flogoe.de:18080/admin` und den Admin-Token. Der LAN-DNS-Eintrag für die Domain muss auf die LAN-Adresse des Pi zeigen.
+
+### SSH-Tunnel
+
+Vom Windows-PC aus kann der lokale Admin-Port über einen SSH-Tunnel zum Pi erreicht werden. Für den Beispielport 18080:
+
+```powershell
+ssh -N -L 18080:127.0.0.1:18080 BENUTZER@RASPBERRY_PI
+```
+
+Danach lokal `http://127.0.0.1:18080/admin` im Browser öffnen. Die Traefik-Router für die Clients veröffentlichen nur die Spieler-API und `/health`. Matchlöschung, Tokenverwaltung und Neuberechnung sind weitere Entwicklungsaufgaben.
+
 ## Client starten und simulieren
 
 1. `client.example.json` nach `client.json` kopieren. `player` auf `spieler1` oder `spieler2` setzen und den entsprechenden Server-Token eintragen. Für den Pi die konfigurierte HTTPS-Adresse in `server` eintragen.
@@ -46,6 +66,12 @@ Verwendet wird der lokale WebSocket aus der [offiziellen Stats-API-Dokumentation
 - Die Windows-Prozesskennung besteht aus PID und Startzeit. Nach einem Client-Neustart kann dieselbe noch laufende Spielsession fortgesetzt werden. Bekannte Verbindungsunterbrechungen bleiben als Erfassungslücken in den Rohdaten erhalten.
 - Die lokale Live-Ansicht wird aus direkt empfangenen Paketen aktualisiert. Der zweite Client sieht den über den Server verteilten Stand mit Aktualitätsanzeige. Ende-zu-Ende-Latenz und Speicherbedarf müssen mit einer realen Raspberry-Pi-Installation und echten Matchdaten gemessen werden.
 - Die Server-API stellt versionierte Uploads, aktuelle Zustände, die letzten 30 Match-GUIDs mit ihren Quellen und einen getrennten Admin-Status bereit. Offen sind die native Windows-Oberfläche mit Tray und Autostart, Widgetprofile und Toranimation, vollständige Match- und Sessionauswertungen, Admin-Datenverwaltung sowie Replay-Import und die weiteren Prioritäten der Spezifikation.
+
+## Native Windows-App
+
+Die [Windows-Anleitung](windows/README.md) beschreibt die eigenständige C#-App. Die Live-Ansicht zeigt den Spielstand und die jüngsten Ereignisse. Die Statistikansicht vergleicht beide Spieler und stellt Tagesverläufe mit Zeit- und Kategoriefiltern dar.
+
+Für den vollständigen Statistikzeitraum und die Ereignisse des anderen Spielers den Pi-Server mit dem aktuellen `src` und allen bisher genutzten Compose-Dateien mit `up -d --build` aktualisieren. Die Migration ergänzt einen Index für neu eintreffende Matchereignisse. Alte Rohdaten und Matchstände bleiben erhalten. Auf einem Server ohne den neuen Statistikendpunkt zeigt die App eine Vorschau aus den letzten 30 Matches.
 
 ## Tests
 

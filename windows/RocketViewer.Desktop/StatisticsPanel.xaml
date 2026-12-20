@@ -1,0 +1,74 @@
+<UserControl x:Class="RocketViewer.StatisticsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:RocketViewer">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+      <WrapPanel Margin="0,0,0,10">
+        <ComboBox x:Name="Range" Width="140" Margin="0,0,8,7" SelectedIndex="1"
+                  SelectionChanged="ScopeChanged" AutomationProperties.Name="Zeitraum">
+          <ComboBoxItem Content="Letzte 7 Tage" Tag="7"/>
+          <ComboBoxItem Content="Letzte 30 Tage" Tag="30"/>
+          <ComboBoxItem Content="Letzte 90 Tage" Tag="90"/>
+          <ComboBoxItem Content="Gesamter Zeitraum" Tag="all"/>
+        </ComboBox>
+        <ComboBox x:Name="Category" Width="128" Margin="0,0,8,7" SelectedIndex="0"
+                  SelectionChanged="ScopeChanged" AutomationProperties.Name="Kategorie">
+          <ComboBoxItem Content="Alle Kategorien" Tag=""/>
+          <ComboBoxItem Content="Casual" Tag="casual"/>
+          <ComboBoxItem Content="Ranked" Tag="ranked"/>
+          <ComboBoxItem Content="Turnier" Tag="turnier"/>
+        </ComboBox>
+        <ComboBox x:Name="Players" Width="140" Margin="0,0,8,7" SelectedIndex="0"
+                  SelectionChanged="MetricChanged" AutomationProperties.Name="Spieler">
+          <ComboBoxItem Content="Beide Spieler" Tag="both"/>
+          <ComboBoxItem x:Name="PlayerOneChoice" Content="Spieler 1" Tag="spieler1"/>
+          <ComboBoxItem x:Name="PlayerTwoChoice" Content="Spieler 2" Tag="spieler2"/>
+        </ComboBox>
+      </WrapPanel>
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Zoom zurücksetzen" Click="ResetZoom"/>
+            <TextBlock Text="Leistungsverlauf" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </DockPanel>
+          <WrapPanel Margin="0,0,0,8">
+            <ComboBox x:Name="Metric" Width="180" SelectedIndex="0" SelectionChanged="MetricChanged"
+                      AutomationProperties.Name="Kennzahl" Margin="0,0,10,5">
+              <ComboBoxItem Content="Tore pro Match" Tag="goals"/>
+              <ComboBoxItem Content="Schüsse pro Match" Tag="shots"/>
+              <ComboBoxItem Content="Paraden pro Match" Tag="saves"/>
+              <ComboBoxItem Content="Vorlagen pro Match" Tag="assists"/>
+              <ComboBoxItem Content="Demolierungen pro Match" Tag="demolitions"/>
+              <ComboBoxItem Content="Punkte pro Match" Tag="points"/>
+              <ComboBoxItem Content="Ballkontakte pro Match" Tag="touches"/>
+              <ComboBoxItem Content="Siegquote" Tag="winrate"/>
+              <ComboBoxItem Content="Matches" Tag="matches"/>
+            </ComboBox>
+            <TextBlock x:Name="PlayerOneLegend" Text="● Spieler 1" Foreground="{DynamicResource Accent}" Margin="0,0,12,5" VerticalAlignment="Center"/>
+            <TextBlock x:Name="PlayerTwoLegend" Text="● Spieler 2" Foreground="{DynamicResource SecondaryAccent}" Margin="0,0,12,5" VerticalAlignment="Center"/>
+          </WrapPanel>
+          <local:TrendChart x:Name="Chart" Height="268"/>
+          <TextBlock Text="Mausrad oder +/− zum Zoomen · Ziehen oder Pfeiltasten zum Verschieben · Tageswerte in UTC"
+                     TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="Spielervergleich" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
+          <DataGrid x:Name="Comparison" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                    RowBackground="{DynamicResource Panel}" Background="{DynamicResource Panel}"
+                    Foreground="{DynamicResource Foreground}" HorizontalGridLinesBrush="{DynamicResource Line}"
+                    HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Kennzahl" Binding="{Binding Label}" Width="2*"/>
+              <DataGridTextColumn x:Name="PlayerOneColumn" Header="Spieler 1" Binding="{Binding First}" Width="*"/>
+              <DataGridTextColumn x:Name="PlayerTwoColumn" Header="Spieler 2" Binding="{Binding Second}" Width="*"/>
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,10,0,0"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

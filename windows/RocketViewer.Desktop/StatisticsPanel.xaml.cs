@@ -1,0 +1,208 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace RocketViewer;
+
+public partial class StatisticsPanel : UserControl
+{
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly (string Key, string Caption, string Raw)[] Metrics =
+    [
+        ("goals", "Tore", "Goals"), ("shots", "Schüsse", "Shots"), ("assists", "Vorlagen", "Assists"),
+        ("saves", "Paraden", "Saves"), ("demolitions", "Demolierungen", "Demos"),
+        ("points", "Punkte", "Score"), ("touches", "Ballkontakte", "Touches")
+    ];
+    private Settings? _settings;
+    private string _source = "real";
+    private JsonArray _recent = new(), _days = new(), _totals = new();
+    private CancellationTokenSource? _request;
+    private bool _ready;
+
+    public StatisticsPanel()
+    {
+        InitializeComponent();
+        _ready = true;
+        IsVisibleChanged += (_, _) => { if (IsVisible) _ = Load(false); };
+        Unloaded += (_, _) => _request?.Cancel();
+    }
+
+    internal void Update(Settings settings, string source, JsonArray recent)
+    {
+        bool newSource = _source != source || !ReferenceEquals(_settings, settings);
+        _settings = settings;
+        _source = source;
+        _recent = recent;
+        string first = settings.NameFor("spieler1");
+        string second = settings.NameFor("spieler2");
+        PlayerOneColumn.Header = PlayerOneChoice.Content = first;
+        PlayerTwoColumn.Header = PlayerTwoChoice.Content = second;
+        PlayerOneLegend.Text = "● " + first;
+        PlayerTwoLegend.Text = "● " + second;
+        if (newSource) { _totals = new(); _days = new(); Render(true); }
+        if (IsVisible) _ = Load(newSource);
+    }
+
+    internal void ThemeChanged()
+    {
+        if (_ready) Render(false);
+    }
+
+    private static string SelectedValue(ComboBox selector, string fallback) =>
+        (selector.SelectedItem as ComboBoxItem)?.Tag as string ?? fallback;
+
+    private async Task Load(bool reset)
+    {
+        if (!_ready || _settings is not { } settings || settings.Validate(requireAccount: false) is not null) return;
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        string period = SelectedValue(Range, "30");
+        string category = SelectedValue(Category, "");
+        try
+        {
+            string query = $"api/statistics?source={_source}&days={period}" +
+                (category.Length == 0 ? "" : $"&category={category}");
+            using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(settings.Server.TrimEnd('/') + "/"), query));
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
+            using var response = await Http.SendAsync(message, request.Token);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                var fallback = FromRecent(_recent, period, category);
+                _days = fallback.Days;
+                _totals = fallback.Totals;
+                Status.Text = "Vorschau aus den letzten 30 Servermatches. Der vollständige Verlauf ist nach dem Serverupdate verfügbar.";
+            }
+            else
+            {
+                response.EnsureSuccessStatusCode();
+                var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(request.Token)) as JsonObject;
+                request.Token.ThrowIfCancellationRequested();
+                _days = body?["days"] as JsonArray ?? new JsonArray();
+                _totals = body?["totals"] as JsonArray ?? new JsonArray();
+                Status.Text = "Abgeschlossene und verlassene Matches. Unbekannte Ergebnisse bleiben bei der Siegquote außen vor.";
+            }
+            Render(reset);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            Status.Text = "Statistiken sind vorübergehend nicht erreichbar.";
+        }
+        finally { if (ReferenceEquals(_request, request)) _request = null; }
+    }
+
+    private void Render(bool reset)
+    {
+        string key = SelectedValue(Metric, "goals"), players = SelectedValue(Players, "both");
+        var lines = Settings.Slots.Where(slot => players == "both" || slot == players)
+            .Select(slot =>
+            {
+                var points = _days.OfType<JsonObject>().Where(row => GameCapture.Str(row, "player") == slot)
+                    .Select(row =>
+                    {
+                        if (!DateOnly.TryParseExact(GameCapture.Str(row, "day"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                            DateTimeStyles.None, out DateOnly day) || ReadMetric(row, key) is not double value) return null;
+                        int count = GameCapture.Integer(row, "matches") ?? 0;
+                        return new TrendPoint(day, value, count);
+                    }).OfType<TrendPoint>().OrderBy(point => point.Day).ToArray();
+                return new TrendLine(_settings?.NameFor(slot) ?? (slot == "spieler1" ? "Spieler 1" : "Spieler 2"),
+                    (Brush)FindResource(slot == "spieler1" ? "Accent" : "SecondaryAccent"), points);
+            }).ToArray();
+        Chart.Data(lines, key == "winrate", reset);
+        var first = _totals.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == "spieler1");
+        var second = _totals.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == "spieler2");
+        var comparison = new List<ComparisonRow>();
+        foreach (var (id, label) in new[] { ("matches", "Matches"), ("wins", "Siege"), ("losses", "Niederlagen"), ("unknown", "Ohne Ergebnis") })
+            comparison.Add(new ComparisonRow(label, Format(Number(first, id)), Format(Number(second, id))));
+        comparison.Add(new ComparisonRow("Siegquote", Rate(first), Rate(second)));
+        foreach (var (id, label, _) in Metrics)
+            comparison.Add(new ComparisonRow(label + " · Ø / Median",
+                Format(ReadMetric(first, id)) + " / " + Format(Number(first, id + "_median")),
+                Format(ReadMetric(second, id)) + " / " + Format(Number(second, id + "_median"))));
+        Comparison.ItemsSource = comparison;
+    }
+
+    private static double? Number(JsonObject? row, string property)
+    {
+        if (row?[property] is not JsonValue data) return null;
+        if (data.TryGetValue<double>(out double value) && double.IsFinite(value)) return value;
+        return data.TryGetValue<int>(out int integer) ? integer : null;
+    }
+    private static double? ReadMetric(JsonObject? row, string key)
+    {
+        if (key == "matches") return Number(row, key);
+        if (key == "winrate")
+        {
+            double wins = Number(row, "wins") ?? 0, losses = Number(row, "losses") ?? 0;
+            return wins + losses > 0 ? 100 * wins / (wins + losses) : null;
+        }
+        return Number(row, key + "_samples") is double n && n > 0 ? Number(row, key) / n : null;
+    }
+    private static string Format(double? number) => number?.ToString("0.#") ?? "–";
+    private static string Rate(JsonObject? row) => ReadMetric(row, "winrate") is double value ? $"{value:0.#} %" : "–";
+
+    private void ScopeChanged(object sender, SelectionChangedEventArgs e) { if (_ready) _ = Load(true); }
+    private void MetricChanged(object sender, SelectionChangedEventArgs e) { if (_ready) Render(true); }
+    private void ResetZoom(object sender, RoutedEventArgs e) => Chart.ResetView();
+
+    private sealed record ComparisonRow(string Label, string First, string Second);
+    private sealed record Sample(string Player, string Day, int? Team, int? Winner, JsonObject? PlayerState);
+
+    private static (JsonArray Days, JsonArray Totals) FromRecent(JsonArray matches, string period, string category)
+    {
+        var samples = new List<Sample>();
+        var cutoff = int.TryParse(period, out int days) ? DateTimeOffset.UtcNow.AddDays(-days) : DateTimeOffset.MinValue;
+        foreach (var match in matches.OfType<JsonObject>())
+        {
+            if (match["recordings"] is not JsonArray recordings) continue;
+            var outcomes = recordings.OfType<JsonObject>().Select(row => GameCapture.Integer(row, "winner"))
+                .Where(winner => winner is 0 or 1).Distinct().ToArray();
+            int? winner = outcomes.Length == 1 ? outcomes[0] : null;
+            foreach (var recording in recordings.OfType<JsonObject>())
+            {
+                if (GameCapture.Str(recording, "player") is not string player ||
+                    (!string.IsNullOrEmpty(category) && GameCapture.Str(recording, "type") != category) ||
+                    !DateTimeOffset.TryParse(GameCapture.Str(recording, "ended") ?? GameCapture.Str(recording, "left"),
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out var end) || end < cutoff) continue;
+                var own = ((recording["state"] as JsonObject)?["Players"] as JsonArray)?.OfType<JsonObject>()
+                    .FirstOrDefault(p => GameCapture.Str(p, "PlayerSlot") == player);
+                samples.Add(new Sample(player, end.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    GameCapture.Integer(own, "TeamNum"), winner, own));
+            }
+        }
+        return (
+            new JsonArray(samples.GroupBy(row => (row.Player, row.Day)).Select(group => Aggregate(group, group.Key.Player, group.Key.Day)).ToArray()),
+            new JsonArray(samples.GroupBy(row => row.Player).Select(group => Aggregate(group, group.Key, null)).ToArray())
+        );
+    }
+
+    private static JsonObject Aggregate(IEnumerable<Sample> values, string player, string? day)
+    {
+        var rows = values.ToArray();
+        bool Known(Sample row) => row.Team is 0 or 1 && row.Winner is 0 or 1;
+        var result = new JsonObject
+        {
+            ["player"] = player, ["day"] = day, ["matches"] = rows.Length,
+            ["wins"] = rows.Count(row => Known(row) && row.Team == row.Winner),
+            ["losses"] = rows.Count(row => Known(row) && row.Team != row.Winner),
+            ["unknown"] = rows.Count(row => !Known(row)),
+        };
+        foreach (var (key, _, raw) in Metrics)
+        {
+            var numbers = rows.Select(row => Number(row.PlayerState, raw)).OfType<double>().Order().ToArray();
+            result[key + "_samples"] = numbers.Length;
+            if (numbers.Length == 0) continue;
+            result[key] = numbers.Sum();
+            result[key + "_median"] = (numbers[(numbers.Length - 1) / 2] + numbers[numbers.Length / 2]) / 2;
+        }
+        return result;
+    }
+}

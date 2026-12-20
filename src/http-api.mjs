@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { statistics } from './statistics.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
@@ -6,6 +8,18 @@ import { MAX_BODY, PLAYER_SLOTS, SOURCES, VERSION, validateBatch } from './proto
 import { databaseStatus, live, persistBatch, recentMatches } from './store.mjs';
 
 const decompress = promisify(gunzip);
+const adminView = readFileSync(new URL('./admin.html', import.meta.url));
+const adminScript = readFileSync(new URL('./admin-ui.mjs', import.meta.url));
+
+function adminAsset(res, type, body) {
+  res.writeHead(200, {
+    'content-type': type,
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src data:",
+  }).end(body);
+}
 
 function json(res, code, body) {
   res.writeHead(code, {
@@ -58,9 +72,15 @@ export function apiServer(pool, { tokens, adminToken }) {
         await pool.query('SELECT 1');
         return json(res, 200, { status: 'bereit' });
       }
+      if (req.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
+        return adminAsset(res, 'text/html; charset=utf-8', adminView);
+      }
+      if (req.method === 'GET' && url.pathname === '/admin/admin-ui.mjs') {
+        return adminAsset(res, 'text/javascript; charset=utf-8', adminScript);
+      }
       if (req.method === 'GET' && url.pathname === '/admin/status') {
         if (!hasToken(req.headers.authorization, adminToken)) return closeWith(401, 'Anmeldung erforderlich.');
-        return json(res, 200, { version: VERSION, ...(await databaseStatus(pool)) });
+        return json(res, 200, { version: VERSION, active_uploads: ingesting, ...(await databaseStatus(pool)) });
       }
       const player = PLAYER_SLOTS.find(key => hasToken(req.headers.authorization, tokens[key]));
       if (!player) return closeWith(401, 'Anmeldung erforderlich.');
@@ -68,6 +88,15 @@ export function apiServer(pool, { tokens, adminToken }) {
       if (req.method === 'GET' && url.pathname === '/api/version') return json(res, 200, { version: VERSION });
       if (req.method === 'GET' && url.pathname === '/api/live' && SOURCES.includes(source)) {
         return json(res, 200, { players: await live(pool, source, player) });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/statistics' && SOURCES.includes(source)) {
+        const period = url.searchParams.get('days') ?? '30';
+        const category = url.searchParams.get('category');
+        if (!['7', '30', '90', 'all'].includes(period) ||
+          (category !== null && !['casual', 'ranked', 'turnier'].includes(category))) {
+          return json(res, 400, { error: 'Unbekannter Statistikfilter.' });
+        }
+        return json(res, 200, await statistics(pool, source, period === 'all' ? null : Number(period), category));
       }
       if (req.method === 'GET' && url.pathname === '/api/matches' && SOURCES.includes(source)) {
         return json(res, 200, { matches: await recentMatches(pool, source) });

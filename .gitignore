@@ -4,3 +4,8 @@ client.*.local.json
 node_modules/
 *.sqlite*
 *.log
+
+# Native Windows build outputs
+/windows/**/bin/
+/windows/**/obj/
+/windows/artifacts/

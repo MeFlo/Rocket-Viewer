@@ -1,0 +1,10 @@
+services:
+  server:
+    labels:
+      traefik.http.routers.rocket-viewer-admin.rule: Host(`${RV_DOMAIN:?Rocket-Viewer-Domain fehlt}`) && (Path(`/admin`) || PathPrefix(`/admin/`))
+      traefik.http.routers.rocket-viewer-admin.entrypoints: rocketadmin
+      traefik.http.routers.rocket-viewer-admin.tls: "true"
+      traefik.http.routers.rocket-viewer-admin.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Traefik-Zertifikatsresolver fehlt}
+      traefik.http.routers.rocket-viewer-admin.service: rocket-viewer
+      traefik.http.routers.rocket-viewer-admin.middlewares: rocket-viewer-admin-lan@docker
+      traefik.http.middlewares.rocket-viewer-admin-lan.ipallowlist.sourcerange: ${RV_ADMIN_ALLOWED_CIDRS:?Admin-LAN-Netz fehlt}
