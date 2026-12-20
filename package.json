@@ -1,0 +1,23 @@
+{
+  "name": "rocket-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "client": "node src/client.mjs",
+    "simulate": "node src/client.mjs --simulate",
+    "configure-game": "node src/configure-game.mjs",
+    "probe-game": "node src/probe-game.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

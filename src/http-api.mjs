@@ -1,0 +1,91 @@
+import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { gunzip } from 'node:zlib';
+import { MAX_BODY, PLAYER_SLOTS, SOURCES, VERSION, validateBatch } from './protocol.mjs';
+import { databaseStatus, live, persistBatch, recentMatches } from './store.mjs';
+
+const decompress = promisify(gunzip);
+
+function json(res, code, body) {
+  res.writeHead(code, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  }).end(JSON.stringify(body));
+}
+
+function hasToken(header, token) {
+  if (!header?.startsWith('Bearer ')) return false;
+  const candidate = Buffer.from(header.slice(7));
+  const expected = Buffer.from(token);
+  return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+}
+
+async function batchBody(req) {
+  if (req.headers['content-type'] !== 'application/json' || req.headers['content-encoding'] !== 'gzip') {
+    return { status: 415 };
+  }
+  if (Number(req.headers['content-length']) > MAX_BODY) return { status: 413 };
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY) return { status: 413 };
+    chunks.push(chunk);
+  }
+  try {
+    const payload = await decompress(Buffer.concat(chunks), { maxOutputLength: MAX_BODY });
+    const input = JSON.parse(payload.toString('utf8'));
+    if (input?.version !== VERSION) return { status: 409 };
+    const batch = validateBatch(input);
+    return batch ? { batch } : { status: 422 };
+  } catch (error) {
+    return { status: error.code === 'ERR_BUFFER_TOO_LARGE' ? 413 : 400 };
+  }
+}
+
+export function apiServer(pool, { tokens, adminToken }) {
+  let ingesting = 0;
+  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+    const closeWith = (code, error) => {
+      res.setHeader('connection', 'close');
+      json(res, code, { error });
+    };
+    try {
+      const url = new URL(req.url, 'http://rocket.invalid');
+      if (req.method === 'GET' && url.pathname === '/health') {
+        await pool.query('SELECT 1');
+        return json(res, 200, { status: 'bereit' });
+      }
+      if (req.method === 'GET' && url.pathname === '/admin/status') {
+        if (!hasToken(req.headers.authorization, adminToken)) return closeWith(401, 'Anmeldung erforderlich.');
+        return json(res, 200, { version: VERSION, ...(await databaseStatus(pool)) });
+      }
+      const player = PLAYER_SLOTS.find(key => hasToken(req.headers.authorization, tokens[key]));
+      if (!player) return closeWith(401, 'Anmeldung erforderlich.');
+      const source = url.searchParams.get('source');
+      if (req.method === 'GET' && url.pathname === '/api/version') return json(res, 200, { version: VERSION });
+      if (req.method === 'GET' && url.pathname === '/api/live' && SOURCES.includes(source)) {
+        return json(res, 200, { players: await live(pool, source, player) });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/matches' && SOURCES.includes(source)) {
+        return json(res, 200, { matches: await recentMatches(pool, source) });
+      }
+      if (req.method !== 'POST' || url.pathname !== '/api/batches') return closeWith(404, 'Unbekannte Route.');
+      if (ingesting >= 8) return closeWith(503, 'Server ausgelastet.');
+      ingesting++;
+      try {
+        const { batch, status } = await batchBody(req);
+        if (!batch) return closeWith(status, 'Upload ungültig oder inkompatibel.');
+        if (!await persistBatch(pool, player, batch)) return closeWith(422, 'Abweichender Inhalt für dieselbe Paket-ID.');
+        return json(res, 200, { id: batch.id, committed: true });
+      } finally {
+        ingesting--;
+      }
+    } catch (error) {
+      if (!res.headersSent && !res.destroyed) closeWith(503, 'Server vorübergehend nicht verfügbar.');
+      console.error('Eine Serveranfrage konnte nicht verarbeitet werden.');
+    }
+  });
+}

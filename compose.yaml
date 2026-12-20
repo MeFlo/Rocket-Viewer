@@ -1,0 +1,39 @@
+services:
+  server:
+    build: .
+    restart: unless-stopped
+    environment:
+      RV_HOST: 0.0.0.0
+      RV_TOKEN_PLAYER1: ${RV_TOKEN_PLAYER1:?Spieler-1-Token fehlt}
+      RV_TOKEN_PLAYER2: ${RV_TOKEN_PLAYER2:?Spieler-2-Token fehlt}
+      RV_ADMIN_TOKEN: ${RV_ADMIN_TOKEN:?Admin-Token fehlt}
+      PGHOST: postgres
+      PGDATABASE: rocket_viewer
+      PGUSER: rocket_viewer
+      PGPASSWORD: ${RV_DB_PASSWORD:?Datenbankpasswort fehlt}
+    ports:
+      - "127.0.0.1:${RV_LOCAL_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rocket_viewer
+      POSTGRES_USER: rocket_viewer
+      POSTGRES_PASSWORD: ${RV_DB_PASSWORD:?Datenbankpasswort fehlt}
+    volumes:
+      - rocket_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "rocket_viewer", "-d", "rocket_viewer"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  rocket_data:

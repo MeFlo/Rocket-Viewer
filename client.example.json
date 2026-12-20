@@ -1,0 +1,9 @@
+{
+  "player": "spieler1",
+  "token": "",
+  "server": "http://127.0.0.1:8080",
+  "accounts": {},
+  "verifiedPlaylists": {},
+  "gamePort": 49124,
+  "diagnosticPort": 4172
+}

@@ -1,0 +1,17 @@
+services:
+  server:
+    networks:
+      - default
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:?Traefik-Netzwerk fehlt}
+      traefik.http.routers.rocket-viewer.rule: Host(`${RV_DOMAIN:?Rocket-Viewer-Domain fehlt}`) && (PathPrefix(`/api/`) || Path(`/health`))
+      traefik.http.routers.rocket-viewer.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:-websecure}
+      traefik.http.routers.rocket-viewer.tls: "true"
+      traefik.http.routers.rocket-viewer.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Traefik-Zertifikatsresolver fehlt}
+      traefik.http.services.rocket-viewer.loadbalancer.server.port: "8080"
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:?Traefik-Netzwerk fehlt}

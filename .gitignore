@@ -1,0 +1,6 @@
+.env
+client.json
+client.*.local.json
+node_modules/
+*.sqlite*
+*.log

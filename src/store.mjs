@@ -1,0 +1,197 @@
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+
+const initialSchema = `
+  CREATE TABLE capture_batches (
+    source text NOT NULL,
+    player text NOT NULL,
+    batch_id uuid NOT NULL,
+    received_at timestamptz NOT NULL DEFAULT now(),
+    digest text NOT NULL,
+    payload bytea NOT NULL,
+    PRIMARY KEY (source, player, batch_id)
+  );
+  CREATE TABLE capture_sessions (
+    source text NOT NULL,
+    player text NOT NULL,
+    session_id uuid NOT NULL,
+    started_at timestamptz,
+    ended_at timestamptz,
+    uncertain boolean,
+    PRIMARY KEY (source, player, session_id)
+  );
+  CREATE TABLE match_sources (
+    source text NOT NULL,
+    match_guid text NOT NULL,
+    player text NOT NULL,
+    match_type text NOT NULL,
+    latest_at timestamptz NOT NULL,
+    state_at timestamptz,
+    state jsonb,
+    winner smallint,
+    ended_at timestamptz,
+    left_at timestamptz,
+    PRIMARY KEY (source, match_guid, player)
+  );
+  CREATE INDEX match_sources_latest ON match_sources (source, player, latest_at DESC);
+  CREATE TABLE player_presence (
+    source text NOT NULL, player text NOT NULL, seen_at timestamptz NOT NULL,
+    PRIMARY KEY (source, player)
+  );
+`;
+
+export async function migrate(pool) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query('SELECT pg_advisory_xact_lock(721594)');
+    await db.query('CREATE TABLE IF NOT EXISTS schema_versions (version integer PRIMARY KEY)');
+    const installed = await db.query('SELECT coalesce(max(version), 0) as version FROM schema_versions');
+    const version = installed.rows[0].version;
+    if (version > 1) throw new Error('Das Datenbankschema ist neuer als diese Serverversion.');
+    if (version === 0) {
+      await db.query(initialSchema);
+      await db.query('INSERT INTO schema_versions VALUES (1)');
+    }
+    await db.query('COMMIT');
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+function summarizeBatch(records) {
+  const matches = new Map();
+  const sessions = new Map();
+  for (const record of records) {
+    const { at, event, data, matchGuid, matchType, sessionId } = record;
+    if (event === 'SessionStarted' || event === 'SessionEnded') {
+      const session = sessions.get(sessionId) ?? {};
+      if (event === 'SessionStarted') session.started = at;
+      else {
+        session.ended = at;
+        session.uncertain = data.Uncertain;
+      }
+      sessions.set(sessionId, session);
+    }
+    if (!matchGuid) continue;
+    const match = matches.get(matchGuid) ?? { latestAt: at, matchType };
+    if (at > match.latestAt) match.latestAt = at;
+    if (event === 'UpdateState' && (!match.stateAt || at >= match.stateAt)) {
+      match.stateAt = at;
+      match.state = data;
+    }
+    if (event === 'MatchEnded' && (!match.ended || at >= match.ended)) {
+      match.ended = at;
+      match.winner = [0, 1].includes(data.WinnerTeamNum) ? data.WinnerTeamNum : null;
+    }
+    if (event === 'MatchDestroyed' && (!match.left || at >= match.left)) match.left = at;
+    matches.set(matchGuid, match);
+  }
+  return { matches, sessions };
+}
+
+export async function persistBatch(pool, player, batch) {
+  const { source, id } = batch;
+  const payload = JSON.stringify(batch);
+  const digest = createHash('sha256').update(payload).digest('hex');
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query('SET LOCAL synchronous_commit = on');
+    const inserted = await db.query(`
+      INSERT INTO capture_batches (source, player, batch_id, digest, payload)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT DO NOTHING
+    `, [source, player, id, digest, gzipSync(payload)]);
+    if (!inserted.rowCount) {
+      const known = await db.query(`
+        SELECT digest FROM capture_batches WHERE source = $1 AND player = $2 AND batch_id = $3
+      `, [source, player, id]);
+      await db.query('ROLLBACK');
+      return known.rows[0]?.digest === digest;
+    }
+
+    const { matches, sessions } = summarizeBatch(batch.records);
+    for (const [sessionId, session] of sessions) {
+      await db.query(`
+        INSERT INTO capture_sessions VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (source, player, session_id) DO UPDATE SET
+          started_at = coalesce(capture_sessions.started_at, excluded.started_at),
+          ended_at = greatest(capture_sessions.ended_at, excluded.ended_at),
+          uncertain = coalesce(excluded.uncertain, capture_sessions.uncertain)
+      `, [source, player, sessionId, session.started, session.ended, session.uncertain]);
+    }
+    for (const [guid, match] of matches) {
+      await db.query(`
+        INSERT INTO match_sources VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        ON CONFLICT (source, match_guid, player) DO UPDATE SET
+          latest_at = greatest(match_sources.latest_at, excluded.latest_at),
+          state_at = greatest(match_sources.state_at, excluded.state_at),
+          state = CASE WHEN excluded.state_at IS NOT NULL AND
+            (match_sources.state_at IS NULL OR excluded.state_at >= match_sources.state_at)
+            THEN excluded.state ELSE match_sources.state END,
+          winner = CASE WHEN excluded.ended_at IS NOT NULL AND
+            (match_sources.ended_at IS NULL OR excluded.ended_at >= match_sources.ended_at)
+            THEN excluded.winner ELSE match_sources.winner END,
+          ended_at = greatest(match_sources.ended_at, excluded.ended_at),
+          left_at = greatest(match_sources.left_at, excluded.left_at)
+      `, [source, guid, player, match.matchType, match.latestAt, match.stateAt,
+        match.state, match.winner, match.ended, match.left]);
+    }
+    await db.query('COMMIT');
+    return true;
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+export async function live(pool, source, player) {
+  await pool.query(`
+    INSERT INTO player_presence VALUES ($1, $2, clock_timestamp())
+    ON CONFLICT (source, player) DO UPDATE SET seen_at = excluded.seen_at
+    WHERE player_presence.seen_at < excluded.seen_at - interval '3 seconds'
+  `, [source, player]);
+  const { rows } = await pool.query(`
+    SELECT p.player, p.seen_at > now() - interval '12 seconds' AS online, m.match_guid,
+      m.state_at, m.state, m.ended_at, m.left_at
+    FROM player_presence p
+    LEFT JOIN LATERAL (
+      SELECT * FROM match_sources
+      WHERE source = p.source AND player = p.player
+      ORDER BY latest_at DESC LIMIT 1
+    ) m ON true
+    WHERE p.source = $1
+    ORDER BY p.player
+  `, [source]);
+  return rows.map(({ player, online, match_guid, state_at, state, ended_at, left_at }) => ({
+    player, online, matchGuid: match_guid, at: state_at, state,
+    inMatch: Boolean(online && state_at && !ended_at && (!left_at || state_at > left_at)
+      && Math.abs(Date.now() - state_at.getTime()) < 12000),
+  }));
+}
+
+export async function recentMatches(pool, source) {
+  const { rows } = await pool.query(`
+    SELECT match_guid, max(latest_at) AS latest_at, jsonb_agg(
+      jsonb_build_object('player', player, 'type', match_type, 'winner', winner,
+        'ended', ended_at, 'left', left_at, 'state', state) ORDER BY player
+    ) AS recordings
+    FROM match_sources WHERE source = $1 GROUP BY match_guid
+    ORDER BY latest_at DESC, match_guid LIMIT 30
+  `, [source]);
+  return rows;
+}
+
+export async function databaseStatus(pool) {
+  const { rows } = await pool.query(`
+    SELECT pg_database_size(current_database())::text AS database_bytes,
+      pg_total_relation_size('capture_batches')::text AS batch_storage_bytes
+  `);
+  return rows[0];
+}

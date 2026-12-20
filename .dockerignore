@@ -1,0 +1,7 @@
+.git
+.env
+client.json
+client.*.local.json
+node_modules
+test
+*.sqlite*

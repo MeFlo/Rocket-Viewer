@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rocket Viewer</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+      --page: light-dark(#edf0f5, #101319);
+      --panel: light-dark(#fff, #191e27);
+      --text: light-dark(#182133, #eff4fc);
+      --quiet: light-dark(#475572, #acbad1);
+      --line: light-dark(#ccd5e4, #38455b);
+      --accent: light-dark(#184a9d, #9bbdfc);
+      --orange: light-dark(#9a4307, #ffae72);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--text); }
+    main { max-width: 70rem; margin-inline: auto; padding: clamp(1rem, 3.8vw, 3rem); }
+    header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1.4rem; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.3rem); letter-spacing: -.035em; }
+    h2 { margin: 0 0 .85rem; font-size: 1.1rem; }
+    p { margin: 0; }
+    .quiet, dt { color: var(--quiet); }
+    .tag { color: var(--accent); font-weight: 600; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: .9rem; }
+    section, article { min-width: 0; }
+    article, .panel { padding: clamp(1rem, 2.5vw, 1.5rem); background: var(--panel); border: 1px solid var(--line); border-radius: .45rem; }
+    .panel { margin-top: .9rem; }
+    .status { min-height: 1.5rem; }
+    .score { font-size: clamp(2.6rem, 8vw, 4.2rem); line-height: 1.2; margin-block: .6rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .score span:first-child { color: var(--accent); }
+    .score span:last-child { color: var(--orange); }
+    dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .7rem 1rem; margin: .85rem 0 0; }
+    dd { margin: .12rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+    button { min-height: 44px; margin-top: 1rem; border: 1px solid var(--line); border-radius: .25rem; padding: .5rem .8rem; color: var(--text); background: var(--page); font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #error { color: var(--orange); overflow-wrap: anywhere; margin-top: .7rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Rocket Viewer</h1>
+      <p class="tag" id="source"></p>
+    </header>
+    <section class="cards" aria-label="Live-Spielstände">
+      <article id="own">
+        <h2>Mein Spiel</h2>
+        <p class="quiet status"></p>
+        <p class="score" aria-label="Spielstand Blau zu Orange"><span>–</span> : <span>–</span></p>
+        <p class="quiet clock">Spielzeit unbekannt</p>
+        <dl><div><dt>Tore</dt><dd class="goals">–</dd></div><div><dt>Schüsse</dt><dd class="shots">–</dd></div><div><dt>Paraden</dt><dd class="saves">–</dd></div></dl>
+      </article>
+      <article id="partner">
+        <h2>Anderer Spieler</h2>
+        <p class="quiet status"></p>
+        <p class="score" aria-label="Spielstand Blau zu Orange"><span>–</span> : <span>–</span></p>
+        <p class="quiet clock">Spielzeit unbekannt</p>
+        <dl><div><dt>Tore</dt><dd class="goals">–</dd></div><div><dt>Schüsse</dt><dd class="shots">–</dd></div><div><dt>Paraden</dt><dd class="saves">–</dd></div></dl>
+      </article>
+    </section>
+    <section class="panel" aria-labelledby="diagnosis-heading">
+      <h2 id="diagnosis-heading">Verbindung und Erfassung</h2>
+      <dl>
+        <div><dt>Lokale Stats API</dt><dd id="game">–</dd></div>
+        <div><dt>Server</dt><dd id="server" aria-live="polite">–</dd></div>
+        <div><dt>Pakete pro Sekunde</dt><dd id="rate">–</dd></div>
+        <div><dt>Ausstehende Datensätze</dt><dd id="queue">–</dd></div>
+        <div><dt>Unbestätigte Daten</dt><dd id="bytes">–</dd></div>
+        <div><dt>Verworfene Pakete</dt><dd id="rejected">–</dd></div>
+      </dl>
+      <p id="error" role="status" hidden></p>
+      <button id="simulate" type="button" hidden>Serverausfall simulieren</button>
+    </section>
+  </main>
+  <script>
+    const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+    const set = (id, value) => {
+      const element = document.getElementById(id);
+      const text = value ?? '–';
+      if (element.textContent !== String(text)) element.textContent = text;
+    };
+    const formatted = value => Number.isFinite(value) ? number.format(value) : '–';
+    const time = value => {
+      const seconds = Math.max(0, Math.floor(value));
+      return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    };
+    function render(id, status, state, slot) {
+      const element = document.getElementById(id);
+      const game = state?.Game;
+      const teams = game?.Teams ?? [];
+      const player = state?.Players?.find(entry => entry.PlayerSlot === slot);
+      element.querySelector('.status').textContent = status;
+      const scores = element.querySelectorAll('.score span');
+      for (let team = 0; team < 2; team++) {
+        scores[team].textContent = formatted(teams.find(entry => entry.TeamNum === team)?.Score);
+      }
+      element.querySelector('.clock').textContent = Number.isFinite(game?.TimeSeconds)
+        ? time(game.TimeSeconds) + (game.bOvertime ? ' · Verlängerung' : '') : 'Spielzeit unbekannt';
+      for (const [field, css] of [['Goals', '.goals'], ['Shots', '.shots'], ['Saves', '.saves']]) {
+        element.querySelector(css).textContent = formatted(player?.[field]);
+      }
+    }
+    const control = document.getElementById('simulate');
+    const error = document.getElementById('error');
+    control.addEventListener('click', () => fetch('/simulation/netz', { method: 'POST' }).catch(() => {}));
+    async function refresh() {
+      try {
+        const response = await fetch('/diagnose', { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        const status = await response.json();
+        const live = status.localLive;
+        const localFresh = live && Date.now() - Date.parse(live.at) < 12000 && status.connected;
+        const other = status.remoteLive?.players?.find(player => player.player !== status.player);
+        const remoteFresh = other?.inMatch && status.serverStatus === 'Verbunden';
+        const together = remoteFresh && localFresh && other.matchGuid === live.matchGuid;
+        const ownTeam = live?.data?.Players?.find(entry => entry.PlayerSlot === status.player)?.TeamNum;
+        const otherTeam = other?.state?.Players?.find(entry => entry.PlayerSlot === other.player)?.TeamNum;
+        const relation = together && [0, 1].includes(ownTeam) && [0, 1].includes(otherTeam)
+          ? (ownTeam === otherTeam ? 'Gemeinsames Teamspiel' : 'Direktes Duell') : 'Im Match';
+        render('own', localFresh ? relation : status.sessionActive ? 'Rocket League läuft' : 'Rocket League geschlossen',
+          localFresh ? live.data : undefined, status.player);
+        render('partner', remoteFresh ? relation
+          : other?.state && (!other.online || status.serverStatus !== 'Verbunden') ? 'Letzter Stand · veraltet'
+          : other?.online && status.serverStatus === 'Verbunden' ? 'Online' : 'Offline oder unbekannt',
+          remoteFresh || (other?.state && (!other.online || status.serverStatus !== 'Verbunden')) ? other.state : undefined,
+          other?.player);
+        set('source', status.source === 'simulation' ? 'Simulation' : 'Rocket League');
+        set('game', status.connected ? 'Verbunden' : 'Getrennt');
+        set('server', status.serverStatus);
+        set('rate', formatted(status.packetsPerSecond));
+        set('queue', formatted(status.queue.records));
+        set('bytes', formatted(status.queue.bytes / 1024) + ' KiB');
+        set('rejected', formatted(status.counters.rejected));
+        const message = status.issue ?? (status.source === 'real' && !status.verifiedPlaylists
+          ? 'Es sind noch keine geprüften Playlists für die Erfassung eingerichtet.' : '');
+        set('error', message);
+        error.hidden = !message;
+        control.hidden = status.source !== 'simulation';
+        set('simulate', status.transportOffline ? 'Server wieder verbinden' : 'Serverausfall simulieren');
+      } catch {
+        set('server', 'Lokale Diagnose nicht erreichbar.');
+      } finally {
+        setTimeout(refresh, 500);
+      }
+    }
+    refresh();
+  </script>
+</body>
+</html>
