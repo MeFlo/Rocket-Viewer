@@ -29,6 +29,7 @@ public partial class StatisticsPanel : UserControl
         set
         {
             _detailed = value;
+            StatisticsScroll.VerticalScrollBarVisibility = value ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             RoundContent.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
             TrendContent.Visibility = TrendFilters.Visibility = MetricTiles.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
             ComparisonTitle.Text = value ? "Spielervergleich" : "Gesamtübersicht";

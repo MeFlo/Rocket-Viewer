@@ -41,6 +41,26 @@ public partial class AnalysisPanel : UserControl
     int generation;
     string? focused;
     string? focusSession;
+
+    private void ScrollAnalysis(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0 || e.OriginalSource is not Visual source) return;
+        // WPF consumes the wheel even when a nested viewer has reached its limit.
+        for (DependencyObject? node = source; node != null && node != PageScroll;
+             node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is TrendChart && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
+            if (node is ScrollViewer inner && inner != Plot &&
+                (e.Delta > 0 ? inner.VerticalOffset > 0 : inner.VerticalOffset < inner.ScrollableHeight))
+                return;
+        }
+        e.Handled = true;
+        PageScroll.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        });
+    }
+
     public AnalysisPanel()
     {
         InitializeComponent();

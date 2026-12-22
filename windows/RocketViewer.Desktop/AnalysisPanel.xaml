@@ -6,7 +6,7 @@
    <Button Content="Gesamte Historie" Click="All"/>
    <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap"/>
   </WrapPanel>
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" PreviewMouseWheel="ScrollAnalysis">
    <StackPanel>
     <WrapPanel x:Name="Filters" Margin="0,10,0,4"/>
     <WrapPanel>
@@ -75,7 +75,7 @@
      <Canvas x:Name="Map" Width="630" Height="300" Background="{DynamicResource Panel}"/>
     </ScrollViewer>
     <Expander Header="Leistungsverlauf und Spielervergleich" IsExpanded="True" Foreground="{DynamicResource Foreground}" Margin="0,14,0,6">
-      <local:StatisticsPanel x:Name="Trends" Detailed="True" Height="650"/>
+      <local:StatisticsPanel x:Name="Trends" Detailed="True"/>
     </Expander>
    </StackPanel>
   </ScrollViewer>
