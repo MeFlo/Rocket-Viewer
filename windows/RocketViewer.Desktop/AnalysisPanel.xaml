@@ -44,6 +44,10 @@
       <ComboBoxItem Content="Alle Treffer"/><ComboBoxItem Content="Ins blaue Tor"/><ComboBoxItem Content="Ins orange Tor"/>
       <ComboBoxItem Content="Tore fürs eigene Team"/><ComboBoxItem Content="Gegentore"/>
      </ComboBox>
+     <ComboBox x:Name="ShotScope" Width="140" SelectedIndex="0" SelectionChanged="ChartChange"
+               AutomationProperties.Name="Schützen auswählen" Visibility="Collapsed" Margin="0,0,8,0">
+      <ComboBoxItem Content="Tore meines Teams"/><ComboBoxItem Content="Eigene Tore"/>
+     </ComboBox>
      <TextBlock Text="Zoom" VerticalAlignment="Center"/><Slider x:Name="Zoom" Width="115" Minimum="1" Maximum="4" ValueChanged="ZoomChanged"/>
     </WrapPanel>
     <TextBlock x:Name="GoalTeamInfo" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,5" Visibility="Collapsed"/>

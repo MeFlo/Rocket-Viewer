@@ -50,6 +50,14 @@ internal sealed class LiveMatchState
         TeamScore(alternate, 0) is not null && TeamScore(alternate, 1) is not null ? alternate :
         preferred ?? alternate;
 
+    internal static JsonObject? FinalRecording(JsonArray? recordings)
+    {
+        var ended = recordings?.OfType<JsonObject>().Where(item => item["ended"] is not null).ToArray();
+        return ended?.OrderByDescending(item => item["state"] is JsonObject state &&
+            TeamScore(state, 0) is not null && TeamScore(state, 1) is not null)
+            .ThenByDescending(item => GameCapture.Str(item, "ended"), StringComparer.Ordinal).FirstOrDefault();
+    }
+
     internal static int? TeamScore(JsonObject? state, int teamNumber)
     {
         var teams = (state?["Game"] as JsonObject)?["Teams"] as JsonArray;

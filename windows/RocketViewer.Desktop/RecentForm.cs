@@ -45,8 +45,10 @@ internal static class RecentForm
             {
                 1 or 10 => "1v1", 2 or 11 => "2v2", 3 or 13 => "3v3", 4 => "4v4", 34 => "Cup", _ => ""
             };
-            int? blue = LiveMatchState.TeamScore(own["state"] as JsonObject, 0);
-            int? orange = LiveMatchState.TeamScore(own["state"] as JsonObject, 1);
+            var final = LiveMatchState.FinalRecording(sources);
+            var score = (final?["state"] ?? own["state"]) as JsonObject;
+            int? blue = LiveMatchState.TeamScore(score, 0);
+            int? orange = LiveMatchState.TeamScore(score, 1);
             result += $"\n{category} {mode}".TrimEnd();
             if (blue.HasValue && orange.HasValue) result += $"\nBlau {blue} : {orange} Orange";
             if (goals.HasValue) result += $"\nEigene Tore: {goals}";

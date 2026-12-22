@@ -221,6 +221,12 @@ Require(GoalHeatmapData.Points([new(goalTime, originalGoal), new(goalTime.AddSec
 Require(LiveMatchState.IsTeamGoal(0, false) == true && LiveMatchState.IsTeamGoal(0, true) == false &&
     LiveMatchState.IsTeamGoal(1, true) == true && LiveMatchState.IsTeamGoal(1, false) == false &&
     LiveMatchState.IsTeamGoal(null, true) is null, "Tore und Gegentore wurden nicht teambezogen behandelt.");
+var partial = new JsonObject { ["player"] = "spieler1", ["state"] = new JsonObject() };
+var complete = new JsonObject { ["player"] = "spieler2", ["ended"] = GameCapture.Now(),
+    ["state"] = new JsonObject { ["Game"] = new JsonObject { ["Teams"] = new JsonArray(
+        new JsonObject { ["TeamNum"] = 0, ["Score"] = 4 }, new JsonObject { ["TeamNum"] = 1, ["Score"] = 2 }) } } };
+Require(LiveMatchState.TeamScore(LiveMatchState.FinalRecording(new JsonArray(partial, complete))?["state"] as JsonObject, 0) == 4,
+    "Der Endstand der zweiten Aufnahme wurde nicht für das gemeinsame Match übernommen.");
 await server.StartAsync();
 settings.Server = server.Urls.Single();
 string directory = Path.Combine(Path.GetTempPath(), "RocketViewer-native-check-" + Guid.NewGuid().ToString("N"));

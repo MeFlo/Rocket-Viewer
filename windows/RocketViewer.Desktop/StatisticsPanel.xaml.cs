@@ -61,16 +61,38 @@ public partial class StatisticsPanel : UserControl
             {
                 var previous = recent.OfType<JsonObject>().FirstOrDefault(match =>
                     (match["recordings"] as JsonArray)?.OfType<JsonObject>()
-                        .Any(row => GameCapture.Str(row, "player") == settings.Player && row["ended"] is not null) == true);
+                        .Any(row => GameCapture.Str(row, "player") == settings.Player) == true &&
+                    LiveMatchState.FinalRecording(match["recordings"] as JsonArray) is not null);
                 var recording = (previous?["recordings"] as JsonArray)?.OfType<JsonObject>()
                     .FirstOrDefault(row => GameCapture.Str(row, "player") == settings.Player);
-                var state = recording?["state"] as JsonObject;
+                var final = LiveMatchState.FinalRecording(previous?["recordings"] as JsonArray);
+                var state = (final?["state"] ?? recording?["state"]) as JsonObject;
                 var personal = (state?["Players"] as JsonArray)?.OfType<JsonObject>()
                     .FirstOrDefault(row => GameCapture.Str(row, "PlayerSlot") == settings.Player);
                 string NumberOrDash(int team) => LiveMatchState.TeamScore(state, team)?.ToString() ?? "–";
                 RoundOverview.Text = recording is null ? "Noch kein abgeschlossenes Match geladen." :
                     $"Blau {NumberOrDash(0)} : {NumberOrDash(1)} Orange · {LiveMatchState.TeamLabel(GameCapture.Integer(personal, "TeamNum")) ?? "Team unbekannt"}";
-                RoundPerformance.Text = RoundMetrics(personal);
+                RoundPerformance.Text = RoundMetrics(personal ?? Personal(recording?["state"] as JsonObject, settings.Player));
+            }
+            else if (recent.OfType<JsonObject>().FirstOrDefault(match =>
+                GameCapture.Str(match, "match_guid") == _roundMatch)?["recordings"] is JsonArray combined)
+            {
+                var local = combined.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == settings.Player);
+                var final = LiveMatchState.FinalRecording(combined);
+                if (local is not null && final?["state"] is JsonObject finalState &&
+                    LiveMatchState.TeamScore(finalState, 0) is int blue && LiveMatchState.TeamScore(finalState, 1) is int orange)
+                {
+                    var player = Personal(finalState, settings.Player) ?? Personal(local["state"] as JsonObject, settings.Player);
+                    int? team = GameCapture.Integer(player, "TeamNum");
+                    var winners = combined.OfType<JsonObject>().Select(row => GameCapture.Integer(row, "winner"))
+                        .Where(value => value is 0 or 1).Distinct().ToArray();
+                    string result = winners.Length == 1 && team is 0 or 1 ? team == winners[0] ? "Sieg" : "Niederlage" : "Abgeschlossen";
+                    string text = $"{result} · Blau {blue} : {orange} Orange · {LiveMatchState.TeamLabel(team) ?? "Team unbekannt"}";
+                    if (GameCapture.Str(final, "player") != settings.Player) text += " · Endstand aus der zweiten Aufnahme";
+                    RoundOverview.Text = text;
+                    RoundPerformance.Text = RoundMetrics(player);
+                    LastGoals.UpdateDescription(_roundMatch, text);
+                }
             }
         }
         if(newSource) _tiles.SetNames(settings);
@@ -98,6 +120,9 @@ public partial class StatisticsPanel : UserControl
         RoundPerformance.Text = RoundMetrics(personal);
         LastGoals.Finish(match, description, records);
     }
+
+    private static JsonObject? Personal(JsonObject? state, string slot) =>
+        (state?["Players"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "PlayerSlot") == slot);
 
     private static string RoundMetrics(JsonObject? personal) => personal is null ? "" : string.Join("   ·   ",
         new[] { ("Goals", "Tore"), ("Shots", "Schüsse"), ("Saves", "Paraden"), ("Assists", "Vorlagen"),

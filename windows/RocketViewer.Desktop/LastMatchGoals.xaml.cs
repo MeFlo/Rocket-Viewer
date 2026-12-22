@@ -45,6 +45,13 @@ public partial class LastMatchGoals : UserControl
         if (IsVisible) _ = Load();
     }
 
+    internal void UpdateDescription(string match, string description)
+    {
+        if (_match != match || _description == description) return;
+        _description = description;
+        MatchInfo.Text = description;
+    }
+
     internal void Finish(string match, string description, IEnumerable<CaptureRecord> records)
     {
         _revision++;
@@ -82,10 +89,12 @@ public partial class LastMatchGoals : UserControl
             if (_match is null) _match = GameCapture.Str(selected, "id");
             if (_description is null && DateTimeOffset.TryParse(GameCapture.Str(selected, "at"), out var date))
                 _description = $"Abgeschlossen am {date.ToLocalTime():g}";
-            _stored = (selected["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            GoalSample[] Samples(JsonObject recording) => (recording["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
                 .Where(row => GameCapture.Str(row, "event") == "GoalScored" && row["data"] is JsonObject &&
                     DateTimeOffset.TryParse(GameCapture.Str(row, "at"), out _))
                 .Select(row => new GoalSample(DateTimeOffset.Parse(GameCapture.Str(row, "at")!), (JsonObject)row["data"]!)).ToArray();
+            _stored = rows.Where(row => GameCapture.Str(row, "id") == _match).Select(Samples)
+                .OrderByDescending(samples => GoalHeatmapData.Points(samples).Count).FirstOrDefault() ?? [];
             Render();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
@@ -94,9 +103,9 @@ public partial class LastMatchGoals : UserControl
 
     private void SideChanged(object sender, SelectionChangedEventArgs e) => Render();
 
-    internal static BitmapSource DensityImage((double X, double Y, bool BlueGoal)[] points)
+    internal static BitmapSource DensityImage((double X, double Y, bool BlueGoal)[] points, int height = 78)
     {
-        const int width = 216, height = 78;
+        const int width = 216;
         const double radius = 11;
         double[] density = new double[width * height];
         double peak = 0;
