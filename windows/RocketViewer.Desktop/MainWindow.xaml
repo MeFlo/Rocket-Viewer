@@ -32,6 +32,21 @@
       </TabItem>
       <TabItem x:Name="LiveTab" Header="Live">
         <DockPanel>
+          <ItemsControl x:Name="Opponents" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5" Margin="0,0,6,4" Padding="10,5">
+                  <StackPanel MinWidth="142" MaxWidth="190">
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource Accent}"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <Border Style="{StaticResource Card}" Padding="15,9" DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <StackPanel>
               <DockPanel Margin="0,0,0,5">
@@ -144,11 +159,11 @@
               </ScrollViewer>
             </DockPanel>
           </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Visible">
           <StackPanel>
             <TextBlock x:Name="LiveRelation" Text="Warte auf ein Match" Foreground="{DynamicResource Muted}" Margin="0,0,0,14"/>
             <local:WidgetBoard x:Name="LiveBoard" Margin="0,0,0,10"/>
-            <TextBlock x:Name="OpponentRun" Foreground="{DynamicResource Accent}" Margin="0,0,0,12" Visibility="Collapsed"/>
+
             <Border x:Name="SharedScoreboard" Style="{StaticResource Card}" Visibility="Collapsed"
                     AutomationProperties.Name="Gemeinsamer Spielstand">
               <StackPanel>

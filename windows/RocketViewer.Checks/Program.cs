@@ -93,6 +93,29 @@ demoPacket["Data"]!["EventName"] = "Demolish";
 demoPacket["Data"]!["MainTarget"] = new JsonObject { ["Name"] = "BallBump42", ["Shortcut"] = 2, ["TeamNum"] = 1 };
 demoPacket["Data"]!["SecondaryTarget"] = new JsonObject { ["Name"] = "Eigen", ["Shortcut"] = 1, ["TeamNum"] = 0 };
 var incomingDemo = capture.Parse(demoPacket, session)!;
+Require(capture.Parse(Packet("UpdateState",target:2),session)==null,"Fremdkamera nach Demo übernommen.");
+Require(capture.Parse(goal,session)?.Event=="GoalScored","Tor nach Demolierung verloren.");
+var sharedTime=DateTimeOffset.UtcNow;
+var eventData=new JsonObject{
+    ["GoalSpeed"]=100d,["GoalTime"]=32,["Scorer"]=new JsonObject{["TeamNum"]=0,["Shortcut"]=1,["Participant"]=9},
+    ["BallLastTouch"]=new JsonObject{["Player"]=new JsonObject{["Participant"]=9},["Speed"]=88d}};
+var peerData=new JsonObject{["matchGuid"]=match,["events"]=new JsonArray(
+    new JsonObject{["event"]="GoalScored",["at"]=sharedTime.ToString("O"),["matchGuid"]=match,["data"]=eventData},
+    new JsonObject{["event"]="BallHit",["at"]=sharedTime.AddSeconds(-1).ToString("O"),["matchGuid"]=match,["data"]=new JsonObject{
+        ["Players"]=new JsonArray(new JsonObject{["Participant"]=9}),["Ball"]=new JsonObject{["PostHitSpeed"]=88d,["Location"]=new JsonObject{["X"]=55d}}}})};
+var recovered=SharedGoals.Read(peerData,tick,match,sharedTime).Single();
+Require(recovered.Contact?["X"]?.GetValue<double>()==55 && recovered.Goal.Data["Scorer"]?["PlayerSlot"]?.ToString()=="spieler1","Partnerkontakt oder eigenes Tor fehlt.");
+Require(!SharedGoals.Read(peerData,tick,Guid.NewGuid().ToString(),sharedTime).Any() &&
+    !SharedGoals.Read(peerData,tick,match,sharedTime.AddSeconds(12)).Any(),"Fremdes oder altes Tor übernommen.");
+var partialState=new JsonObject{["Players"]=new JsonArray(new JsonObject{["PlayerSlot"]="spieler1",["TeamNum"]=0,["Goals"]=1})};
+var fullState=new JsonObject{["Players"]=new JsonArray(new JsonObject{["PlayerSlot"]="spieler1",["TeamNum"]=0,["Goals"]=2,["Shots"]=4,["Participant"]=9})};
+var mergedState=SharedGoals.Supplement(partialState,fullState,"spieler1")!;
+Require(mergedState["Players"]![0]!["Goals"]!.GetValue<int>()==2 && mergedState["Players"]![0]!["Shots"]!.GetValue<int>()==4 &&
+    mergedState["Players"]![0]!["Participant"]==null && partialState["Players"]![0]!["Goals"]!.GetValue<int>()==1,"Live-Ergänzung verändert Rohdaten oder verwechselt Teilnehmer.");
+var oldStats=new JsonObject{["Goals"]=1,["TeamNum"]=0};
+var newStats=new JsonObject{["Goals"]=2,["TeamNum"]=0};
+var fallback=SharedGoals.Counter(tick,oldStats,newStats,"spieler1");
+Require(fallback!=null && SharedGoals.Same(fallback,recovered.Goal) && SharedGoals.Counter(tick,null,newStats,"spieler1")==null,"Tor-Fallback fehlerhaft.");
 var localDemo = LiveEventFeed.From("local", incomingDemo.At, incomingDemo.Event, incomingDemo.Data, "spieler1", "Mein Match",
     incomingDemo.LocalDemolisherName);
 Require(localDemo?.Text == "Du wurdest von BallBump42 zerstört.", "Name des Gegners fehlt in der lokalen Demolierungsanzeige.");
@@ -115,9 +138,19 @@ series.Interrupt("a");
 Require(series.Observe("b", 2, 0, Opponents("Epic|222|0", "Steam|111|0")) == 2, "Gleiche Gegner wurden nicht erkannt.");
 series.Complete("b");
 Require(series.Observe("c", 2, 0, Opponents("Steam|333|0", "Epic|222|0")) == 1, "Neuer Gegner hat die Serie nicht zurückgesetzt.");
+Require(series.Current.Any(x=>x.Run==3 && x.Total==3),"Einzelner Gegner ging bei Teamwechsel verloren.");
 series.Interrupt("c");
 Require(series.Observe("d", 2, 0, team) == 1, "Abgebrochenes Spiel wurde überbrückt.");
+Require(series.Current[0].Total==3 && series.Current.Any(x=>x.Total==4 && x.Run==4),"Session-Summen falsch.");
+series.Observe("d",2,0,team);
+Require(series.Current[0].Total==3,"Doppeltes Paket als neue Begegnung gezählt.");
+series.Interrupt("d");
+series.Observe("d",2,0,team);
+Require(series.Current[0].Total==3,"Wiedereintritt doppelt gezählt.");
+Require(!JsonSerializer.Serialize(tick! with {Encounters=series.Current}, Settings.Json).Contains("encounters"),"Gegnerhistorie hochgeladen.");
 Require(series.Observe("d", 2, 0, Opponents("Steam|111|0")) is null, "Unvollständige Gegnerliste wurde als sicher gezählt.");
+series.Reset();
+Require(series.Observe("e",2,0,team)==1 && series.Current.All(x=>x.Total==1),"Neue Session enthält alte Gegner.");
 Require(!JsonSerializer.Serialize(tick! with { OpponentRun = 8 }, Settings.Json).Contains("opponentRun"), "Lokaler Serienstand wurde serialisiert.");
 var demolition = LiveEventFeed.From("a", GameCapture.Now(), "StatfeedEvent", new JsonObject
 {

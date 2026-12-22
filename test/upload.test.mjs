@@ -129,5 +129,57 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(restored.matches.length,3);
   assert.equal(restored.matches.find(m=>m.category==='ranked' && m.player==='spieler2').events.length,2);
   assert.equal(restored.matches.filter(m=>m.category==='training').length,1);
+  const fresh=new Date().toISOString();
+  const id=randomUUID();
+  const goals={id:randomUUID(),version:1,source:'real',records:[
+    ['UpdateState',{Game:{TimeSeconds:0}}],['BallHit',{Ball:{PostHitSpeed:88,Location:{X:1,Y:2,Z:3}}}],
+    ['GoalScored',{GoalSpeed:100,GoalTime:1}],['GoalScored',{GoalSpeed:0,GoalTime:0,ImpactLocation:{X:20,Y:5200,Z:200}}],
+    ['MatchEnded',{WinnerTeamNum:0}]
+  ].map(([event,data])=>({at:fresh,sessionId,matchGuid:id,matchType:'ranked',event,data}))};
+  assert.equal((await request('/api/batches',tokens.spieler2,goals)).status,200);
+  const recent=await (await request('/api/live?source=real',tokens.spieler1)).json();
+  const partner=recent.players.find(p=>p.player==='spieler2');
+  assert.equal(partner.inMatch,false);
+  assert.equal(partner.events.filter(e=>e.event==='GoalScored').length,2);
+  assert.equal(partner.events.find(e=>e.event==='BallHit').data.Ball.Location.X,1);
+  // One recorder leaves, the remaining recorder sees the goal and the result.
+  const sharedId=randomUUID();
+  const early={TeamNum:0,Shortcut:1,DisplayName:'Flo',Goals:0,Shots:1};
+  const uploadPart=async (slot,events)=>{
+    const part={id:randomUUID(),source:'simulation',version:1,records:events.map(([event,data],i)=>({
+      event,data,at:new Date(Date.parse(fresh)+i*100).toISOString(),sessionId,matchGuid:sharedId,matchType:'casual'
+    }))};
+    assert.equal((await request('/api/batches',tokens[slot],part)).status,200);
+  };
+  await uploadPart('spieler1',[
+    ['UpdateState',{Players:[{...early,PlayerSlot:'spieler1'}]}],
+    ['GoalScored',{GoalTime:42,GoalSpeed:110}],['MatchDestroyed',{}]
+  ]);
+  await uploadPart('spieler2',[
+    ['UpdateState',{Players:[{...early,Goals:1,Shots:2},{PlayerSlot:'spieler2',TeamNum:0,Goals:0}],
+      Game:{Teams:[{TeamNum:0,Score:1},{TeamNum:1,Score:0}]}}],
+    ['UpdateState',{Players:[{PlayerSlot:'spieler2',TeamNum:0,Goals:0}],
+      Game:{Teams:[{TeamNum:0,Score:1},{TeamNum:1,Score:0}]}}],
+    ['GoalScored',{GoalTime:42,GoalSpeed:110,BallLastTouch:{Speed:88},Scorer:{TeamNum:0,PlayerSlot:'spieler1'}}],
+    ['GoalScored',{GoalTime:0,GoalSpeed:0,BallLastTouch:{Speed:88},ImpactLocation:{X:100,Y:5200,Z:200}}],
+    ['MatchEnded',{WinnerTeamNum:0}]
+  ]);
+  const read=async path=>(await request('/api/'+path+'?source=simulation',tokens.spieler1)).json();
+  const result=(await read('analysis')).matches.find(m=>m.id===sharedId && m.player==='spieler1');
+  assert.equal(result.result,'Sieg');
+  assert.equal(result.aborted,true);
+  assert.equal(result.supplemented,true);
+  assert.equal(result.stats.Goals,1);
+  assert.equal(result.stats.Shots,2);
+  assert.equal(result.events.filter(e=>e.event==='GoalScored' && e.data.GoalSpeed>0).length,1);
+  assert.equal(result.events.find(e=>e.data.ImpactLocation)?.data.ImpactLocation.Y,5200);
+  const rec=(await read('matches')).matches.find(m=>m.match_guid===sharedId).recordings[0];
+  assert.equal(rec.winner,0);
+  assert.equal(rec.state.Game.Teams[0].Score,1);
+  assert.equal(rec.state.Players[0].Shots,2);
+  const summary=(await read('statistics')).totals.find(p=>p.player==='spieler1');
+  assert.equal(summary.goals,1);
+  assert.equal(summary.wins,1);
+  assert.equal(summary.matches,1);
   assert.equal((await request('/api/statistics?source=real&days=-1', tokens.spieler1)).status, 400);
 });

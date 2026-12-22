@@ -1,3 +1,4 @@
+import { mergeGoals } from './results.mjs';
 import { gunzipSync } from 'node:zlib';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -104,7 +105,7 @@ export async function report(pool,source,offset) {
   const {rows} = await pool.query(`WITH page AS (
     SELECT match_guid,max(latest_at) AS latest FROM match_sources WHERE source=$1
     GROUP BY match_guid ORDER BY latest DESC,match_guid LIMIT 50 OFFSET $2)
-    SELECT m.*,page.latest FROM page JOIN match_sources m USING(match_guid)
+    SELECT m.*,page.latest FROM page JOIN resolved_matches m USING(match_guid)
     WHERE m.source=$1 ORDER BY latest DESC,match_guid,player`,[source,offset]);
   const ids = [...new Set(rows.map(r=>r.match_guid))];
   const index = new Map();
@@ -122,6 +123,7 @@ export async function report(pool,source,offset) {
     const winners = [...new Set(others.map(o=>o.winner).filter(w=>w===0 || w===1))];
     // Only fill missing counters from an explicitly identified player in the same match.
     const get = o=>{
+      if(o.personal!==undefined)return o.personal??undefined;
       const own=o.state?.Players?.find(p=>p.PlayerSlot===o.player);
       const alternate=others.find(n=>n.player!==o.player)?.state?.Players?.find(p=>p.PlayerSlot===o.player);
       if(!alternate)return own;
@@ -140,7 +142,7 @@ export async function report(pool,source,offset) {
     const result = winners.length===1 && [0,1].includes(team) ? team===winners[0]?'Sieg':'Niederlage':'Offen';
     const parts=index.get(r.player+r.match_guid)??[];
     const info = timeline(parts,r.player);
-    info.supplemented=Boolean(p && Object.keys(p).some(key=>r.state?.Players?.find(n=>n.PlayerSlot===r.player)?.[key]==null));
+    info.supplemented=Boolean(p && Object.keys(p).some(key=>r.state?.Players?.find(n=>n.PlayerSlot===r.player)?.[key]!==p[key]));
     info.gapTimes=[];
     for (let i=1;i<parts.length;i++){
       if(Date.parse(parts[i].start)-Date.parse(parts[i-1].end)>2000)
@@ -151,8 +153,14 @@ export async function report(pool,source,offset) {
       done:Boolean(finished||left),aborted:Boolean(left&&!r.ended_at && (!finished || r.left_at<peer?.ended_at)),
       stats:p, conflict:winners.length>1};
   });
+  const originalEvents=new Map(matches.map(m=>[m,m.events]));
   for (const m of matches) {
     const peer = matches.find(n=>n.id===m.id && n.player!==m.player);
+    if(peer){
+      const combined=mergeGoals(m.events,originalEvents.get(peer));
+      m.events=combined.events;
+      m.supplemented ||= combined.changed || (!m.events.some(e=>e.event==='MatchEnded') && peer.events.some(e=>e.event==='MatchEnded'));
+    }
     if (peer && m.mode==='Team' && m.session && peer.session) {
       m.sharedSession = [m,peer].sort((a,b)=>a.player.localeCompare(b.player)).map(x=>x.session).join('/');
       m.sharedSeconds = m.intervals.reduce((sum,[a,b])=>sum+peer.intervals.reduce(

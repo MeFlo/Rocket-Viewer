@@ -1,3 +1,4 @@
+import { setupResults,resolvedRecording } from './results.mjs';
 import { setup,indexBatch } from './analysis.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -75,6 +76,7 @@ export async function migrate(pool) {
       await db.query('INSERT INTO schema_versions VALUES (2)');
     }
     await setup(db);
+    await setupResults(db);
     await db.query('COMMIT');
   } catch (error) {
     await db.query('ROLLBACK');
@@ -85,7 +87,7 @@ export async function migrate(pool) {
 }
 
 const feedEvents = new Set([
-  'GoalScored', 'StatfeedEvent', 'CrossbarHit', 'RoundStarted', 'MatchEnded', 'PlayerJoined', 'PlayerLeft',
+  'BallHit', 'GoalScored', 'StatfeedEvent', 'CrossbarHit', 'RoundStarted', 'MatchEnded', 'PlayerJoined', 'PlayerLeft',
 ]);
 
 function summarizeBatch(records) {
@@ -105,6 +107,16 @@ function summarizeBatch(records) {
     if (!matchGuid) continue;
     const match = matches.get(matchGuid) ?? { latestAt: at, matchType };
     if (at > match.latestAt) match.latestAt = at;
+    if(event==='UpdateState' && data.Players) {
+      // A player can disappear before the last snapshot, even within a single upload.
+      match.roster ??= {};
+      for(const p of data.Players){
+        const key=p.PlayerSlot ?? (p.Participant ? 'p'+p.Participant : p.Shortcut ? 's'+p.Shortcut : null);
+        if(!key)continue;
+        const {PlayerSlot,Participant,DisplayName,Shortcut,TeamNum,Goals,Score,Shots,Assists,Touches,Demos,Saves}=p;
+        match.roster[key]={PlayerSlot,Participant,DisplayName,Shortcut,TeamNum,Goals,Score,Shots,Assists,Touches,Demos,Saves};
+      }
+    }
     if (event === 'UpdateState' && (!match.stateAt || at >= match.stateAt)) {
       match.stateAt = at;
       match.state = data;
@@ -164,8 +176,12 @@ export async function persistBatch(pool, player, batch) {
     }
     for (const [guid, match] of matches) {
       await db.query(`
-        INSERT INTO match_sources VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        INSERT INTO match_sources (source,match_guid,player,match_type,latest_at,state_at,state,winner,ended_at,left_at,last_players)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
         ON CONFLICT (source, match_guid, player) DO UPDATE SET
+          last_players = CASE WHEN excluded.state_at < match_sources.state_at
+            THEN excluded.last_players || match_sources.last_players
+            ELSE match_sources.last_players || excluded.last_players END,
           latest_at = greatest(match_sources.latest_at, excluded.latest_at),
           state_at = greatest(match_sources.state_at, excluded.state_at),
           state = CASE WHEN excluded.state_at IS NOT NULL AND
@@ -177,7 +193,7 @@ export async function persistBatch(pool, player, batch) {
           ended_at = greatest(match_sources.ended_at, excluded.ended_at),
           left_at = greatest(match_sources.left_at, excluded.left_at)
       `, [source, guid, player, match.matchType, match.latestAt, match.stateAt,
-        match.state, match.winner, match.ended, match.left]);
+        match.state, match.winner, match.ended, match.left,JSON.stringify(match.roster??{})]);
     }
     await db.query('COMMIT');
     return true;
@@ -210,7 +226,9 @@ export async function live(pool, source, player) {
   return Promise.all(rows.map(async ({ player: slot, online, match_guid, state_at, state, ended_at, left_at }) => {
     const inMatch = Boolean(online && state_at && !ended_at && (!left_at || state_at > left_at)
       && Math.abs(Date.now() - state_at.getTime()) < 12000);
-    const events = slot !== player && inMatch && match_guid ? await latestEvents(pool, source, slot, match_guid) : [];
+    // A winning goal can be in the same upload as MatchEnded.
+    const justEnded = ended_at && Math.abs(Date.now()-ended_at.getTime()) < 6000;
+    const events = slot !== player && (inMatch || justEnded) && match_guid ? await latestEvents(pool, source, slot, match_guid) : [];
     return {
       player: slot, online, matchGuid: match_guid, at: state_at, state, inMatch, events,
     };
@@ -229,14 +247,20 @@ async function latestEvents(pool, source, player, matchGuid) {
 
 export async function recentMatches(pool, source) {
   const { rows } = await pool.query(`
-    SELECT match_guid, max(latest_at) AS latest_at, jsonb_agg(
-      jsonb_build_object('player', player, 'type', match_type, 'winner', winner,
-        'ended', ended_at, 'left', left_at, 'state', state) ORDER BY player
-    ) AS recordings
-    FROM match_sources WHERE source = $1 GROUP BY match_guid
-    ORDER BY latest_at DESC, match_guid LIMIT 30
+    WITH page AS (
+      SELECT match_guid, max(latest_at) AS last_seen FROM match_sources
+      WHERE source=$1 GROUP BY match_guid ORDER BY last_seen DESC,match_guid LIMIT 30
+    ) SELECT m.*,page.last_seen FROM page JOIN resolved_matches m USING(match_guid)
+      WHERE m.source=$1 ORDER BY last_seen DESC,match_guid,player
   `, [source]);
-  return rows;
+  const grouped=new Map();
+  for(const row of rows){
+    if(!grouped.has(row.match_guid))grouped.set(row.match_guid,{
+      match_guid:row.match_guid, latest_at:row.last_seen, recordings:[]
+    });
+    grouped.get(row.match_guid).recordings.push(resolvedRecording(row));
+  }
+  return [...grouped.values()];
 }
 
 export async function databaseStatus(pool) {

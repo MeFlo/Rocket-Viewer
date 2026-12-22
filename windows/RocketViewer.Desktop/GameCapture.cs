@@ -11,10 +11,13 @@ namespace RocketViewer;
 internal sealed record CaptureRecord(string At, string SessionId, string Event, JsonObject Data,
     string? MatchGuid = null, string? MatchType = null, [property: JsonIgnore] int? OpponentRun = null,
     [property: JsonIgnore] string? OwnDisplayName = null, [property: JsonIgnore] string? LocalDemolisherName = null,
-    [property: JsonIgnore] string? LocalActorName = null, [property: JsonIgnore] string? LocalAssistName = null);
+    [property: JsonIgnore] string? LocalActorName = null, [property: JsonIgnore] string? LocalAssistName = null,
+    [property: JsonIgnore] Encounter[]? Encounters = null);
 
 internal sealed class GameCapture(Settings settings)
 {
+    private string? _demolishedMatch;
+    private long _demoUntil;
     private readonly Dictionary<string, string> _qualified = new();
     private readonly Dictionary<string, Dictionary<string, int>> _participants = new();
     private readonly HashSet<string> _replays = new();
@@ -101,6 +104,9 @@ internal sealed class GameCapture(Settings settings)
             }
             if (spectator && !IsOwnTarget(game?["Target"] as JsonObject, own) && !(knownMatch && Flag(game, "bReplay")))
             {
+                // Ignore the camera packet while the verified player has no car.
+                if (knownMatch && match == _demolishedMatch && Environment.TickCount64 <= _demoUntil)
+                    return null;
                 _qualified.Remove(match);
                 Decision = $"Playlist {playlist}: warte auf eigenes Fahrzeug als Kameraziel.";
                 return null;
@@ -116,7 +122,7 @@ internal sealed class GameCapture(Settings settings)
             }
             _qualified[match] = type;
             _slots[match] = ResolveSlots(players);
-            opponentRun = _series.Observe(match, playlist.Value, ownTeam.Value, players);
+            if (type is not ("training" or "freeplay")) opponentRun = _series.Observe(match, playlist.Value, ownTeam.Value, players);
             if (Flag(game, "bHasWinner")) _series.Complete(match);
         }
 
@@ -130,13 +136,21 @@ internal sealed class GameCapture(Settings settings)
             _slots.Remove(match);
             _series.Interrupt(match);
         }
+        if (kind == "StatfeedEvent" && IsDemolition(Str(data, "EventName")) &&
+            Str(clean?["SecondaryTarget"] as JsonObject, "PlayerSlot") == settings.Player)
+        {
+            _demolishedMatch = match;
+            _demoUntil = Environment.TickCount64 + 5000;
+        }
+        if (kind is "MatchDestroyed" or "MatchEnded" or "RoundStarted") _demolishedMatch = null;
         string? localDemolisher = kind == "StatfeedEvent" && IsDemolition(Str(data, "EventName")) &&
             Str(clean?["SecondaryTarget"] as JsonObject, "PlayerSlot") == settings.Player
             ? Settings.DisplayName(Str(data["MainTarget"] as JsonObject, "Name")) : null;
         return clean is null ? null : new CaptureRecord(Now(), session, kind, clean, match, category, opponentRun,
             ownDisplayName, localDemolisher,
             Settings.DisplayName(Str(data[kind == "GoalScored" ? "Scorer" : "MainTarget"] as JsonObject, "Name")),
-            kind == "GoalScored" ? Settings.DisplayName(Str(data["Assister"] as JsonObject, "Name")) : null);
+            kind == "GoalScored" ? Settings.DisplayName(Str(data["Assister"] as JsonObject, "Name")) : null,
+            kind=="UpdateState" && category is not ("training" or "freeplay") ? _series.Current : null);
     }
 
     internal void ResetSeries()
@@ -144,6 +158,7 @@ internal sealed class GameCapture(Settings settings)
         _practice=null;
         _series.Reset();
         _qualified.Clear();
+        _demolishedMatch=null;
         _participants.Clear();
         _slots.Clear();
         _replays.Clear();
