@@ -26,7 +26,7 @@ public partial class MainWindow
         Select(ReplayLabTab);
         string? preferred=ReplayStatistics.Assign(replay,_settings,_aliases)
             .Where(item=>item.Value==_settings.Player).Select(item=>replay.Players[item.Key].Name).FirstOrDefault();
-        Lab.Open(replay,preferred);
+        Lab.Open(replay,preferred,_library,_settings,_aliases);
     }
 
     private void CheckHistory(JsonArray matches)

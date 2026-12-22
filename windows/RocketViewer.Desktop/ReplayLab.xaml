@@ -14,6 +14,17 @@
      <Button Content="Nächster Doppelcommit" Click="NextCommit"/>
      <Button Content="Nächster Schuss" Click="NextShot"/>
     </WrapPanel>
+    <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+     <StackPanel>
+      <TextBlock Text="Spielrückblick" FontSize="20" FontWeight="SemiBold"/>
+      <TextBlock Name="ReviewBasis" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+      <TextBlock Name="PersonalTitle" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+      <TextBlock Name="PersonalReview" TextWrapping="Wrap" LineHeight="21" Margin="0,2,0,8"/>
+      <TextBlock Name="TeamTitle" Foreground="{DynamicResource SecondaryAccent}" FontWeight="SemiBold"/>
+      <TextBlock Name="TeamReview" TextWrapping="Wrap" LineHeight="21" Margin="0,2,0,6"/>
+      <Button Name="ReviewJump" Visibility="Collapsed" Content="Gegentor in 2D ansehen" HorizontalAlignment="Left" Click="ReviewGoal"/>
+     </StackPanel>
+    </Border>
     <DockPanel Margin="0,12">
      <TextBlock DockPanel.Dock="Right" x:Name="Clock" Margin="15,0,0,0"/>
      <Slider x:Name="Seek" ValueChanged="SeekChanged" IsMoveToPointEnabled="True" AutomationProperties.Name="Replay-Zeit"/>

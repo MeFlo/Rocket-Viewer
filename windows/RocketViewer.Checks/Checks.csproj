@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../RocketViewer.Desktop/ReplayReview.cs" Link="ReplayReview.cs"/>
     <Compile Include="../RocketViewer.Desktop/ApiStatistics.cs" Link="ApiStatistics.cs"/>
     <Compile Include="../RocketViewer.Desktop/ChanceModel.cs" Link="ChanceModel.cs"/>
     <PackageReference Include="RocketLeagueReplayParser" Version="3.20.0" />

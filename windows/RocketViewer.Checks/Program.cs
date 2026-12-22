@@ -24,6 +24,21 @@ static void Require(bool expected, string message)
         "Replay-Aggregate");
     Require(ReplayStatistics.Merge([replay with { MatchGuid = "other" }], config, new(), [], totals, [], "all") == 0 &&
         ReplayStatistics.Merge([replay], config, new(), [], [], [], "7") == 0, "Serverabgleich oder Zeitraum");
+    var earlier=Enumerable.Range(1,3).Select(i=>replay with {
+        Date=$"2020-04-0{i} 14-43-39", MatchGuid=$"prior{i}",
+        Players=[replay.Players[0] with { Name="Alias" },replay.Players[1]]
+    }).ToArray();
+    var current=replay with { Blue=3,Orange=1,
+        Players=[replay.Players[0] with {Team=1, Goals=0},replay.Players[1] with { Team=0 }],
+        Goals=[new("One",1,100),new("Old",0,200),new("Old",0,300),new("Old",0,400)] };
+    var review=ReplayReview.Create(current,"One",[current,..earlier,earlier[1],
+        replay with {Date="2020-04-07 14-43-39",MatchGuid="future"}],config,new("Alias"))!;
+    var usual=new ReplayMotion(10,2,20,60);
+    var text=review.Describe(new ReplayMotion(35,2,50,53),[usual,usual,usual]);
+    Require(review.Previous.Length==3 && text.Frame==200 && text.Player.Contains("35 %") &&
+        text.Team.Contains("50 %") && text.Team.Contains("Führung"),"Rückblick für frühere Namen oder Teamwechsel falsch");
+    var solo=ReplayReview.Create(current,"One",[current,earlier[0]],config,new("Alias"))!;
+    Require(!solo.Describe(usual,[]).Player.Contains("sonst"),"Vergleich ohne ausreichende Stichprobe");
 }
 
 if (args is ["--frames", var frameDirectory])

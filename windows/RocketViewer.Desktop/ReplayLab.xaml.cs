@@ -28,9 +28,10 @@ public partial class ReplayLab : UserControl
         IsVisibleChanged+=(_,_)=>{if(!IsVisible)Stop();};
     }
 
-    internal async void Open(Replay replay, string? preferred=null)
+    internal async void Open(Replay replay, string? preferred, Replay[] library, Settings settings, ReplayNames aliases)
     {
         Stop();
+        comparing?.Cancel();
         loading?.Cancel();
         using var request=new CancellationTokenSource();
         loading=request;
@@ -44,11 +45,13 @@ public partial class ReplayLab : UserControl
             finally {decoder.Release();}
             if(request.IsCancellationRequested)return;
             frames=result;
+            context=(replay,library,settings,aliases);
             goals=replay.Goals.Select(g=>frames.FirstOrDefault(f=>f.Index>=g.Frame)?.Time??frames[^1].Time).Order().ToArray();
             commits=[];
             Status.Text=$"{replay.Date}   ·   {replay.Map}   ·   Blau {replay.Blue} : {replay.Orange} Orange";
             Seek.Maximum=frames[^1].Time;
             Seek.Value=frames[0].Time;
+            Players.SelectedIndex=-1;
             Players.ItemsSource=frames.SelectMany(f=>f.Cars).Select(c=>c.Name).Distinct().ToArray();
             Players.SelectedIndex=preferred!=null && Players.Items.Contains(preferred)?Players.Items.IndexOf(preferred):0;
             Body.Visibility=Visibility.Visible;
@@ -66,6 +69,7 @@ public partial class ReplayLab : UserControl
         if(Players.SelectedItem is not string name)return;
         var source=frames;
         var stats=new PitchAnalysis(source,name);
+        ShowReview(name,stats);
         commits=stats.DoubleCommits.ToArray();
         shots=stats.Shots.Select(s=>s.Time).ToArray();
         ShotSummary.Text=shots.Length==0 ? "Keine Schüsse mit bestätigter Schusswertung und Ballnähe." :
