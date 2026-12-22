@@ -895,8 +895,9 @@ public partial class MainWindow : Window
         score.Text = Score(state);
         clock.Text = Clock(state) ?? "Spielzeit unbekannt";
         var player = FindPlayer(state, slot);
-        string speed=state?["Game"]?["Ball"]?["Speed"] is JsonValue v && v.TryGetValue<double>(out var raw)
-            ? $"{raw*.036:0} km/h":"–";
+        // The live feed already reports ball speed in km/h.
+        string speed = state?["Game"]?["Ball"]?["Speed"] is JsonValue v && v.TryGetValue<double>(out var kmh)
+            ? $"{kmh:0} km/h" : "–";
         var baseline=Baseline(slot);
         string streak=GameCapture.Integer(baseline,"streak")?.ToString()??"–";
         stats.Text = player is null ? empty :
