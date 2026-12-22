@@ -50,7 +50,7 @@ Der [Spieler-Router](../compose.traefik.yaml) veröffentlicht `/api/` und `/heal
 | Zusätzliche Datei | Konfiguration |
 | --- | --- |
 | [compose.traefik.port.yaml](../compose.traefik.port.yaml) | Zweiter Spielerzugang über `RV_EXTERNAL_DOMAIN` und `TRAEFIK_EXTERNAL_ENTRYPOINT` (Standard `rocketexternal`). Den Port am Proxy konfigurieren. |
-| [compose.traefik.admin.yaml](../compose.traefik.admin.yaml) | Verwaltung unter `/admin` über den Traefik-Einstiegspunkt `rocketadmin`. Setze `RV_ADMIN_ALLOWED_CIDRS` auf das Verwaltungsnetz, etwa `192.168.1.0/24`. |
+| [compose.traefik.admin.yaml](../compose.traefik.admin.yaml) | Verwaltung unter `/admin` über den Traefik-Einstiegspunkt `rocketadmin`. Setze `RV_ADMIN_ALLOWED_CIDRS` auf das Verwaltungsnetz, in den Beispielen durch das Dokumentationsnetz `192.0.2.0/24` dargestellt. |
 
 ### Verwaltung per SSH
 
@@ -64,7 +64,7 @@ Lass das Terminal offen und rufe [die Verwaltung über den Tunnel](http://127.0.
 
 ### Verwaltung über Traefik im Heimnetz
 
-Für den optionalen Admin-Router in Traefiks statischer Konfiguration unter `entryPoints` den Eintrag `rocketadmin` mit `address: ":18080"` anlegen. Den Port in Traefiks Compose-Datei nur an die LAN-Adresse des Servers binden, beispielsweise `192.168.1.27:18080:18080`. Der lokale DNS-Eintrag für `RV_DOMAIN` muss auf die LAN-Adresse zeigen. Keine WAN-Portweiterleitung für diesen Port einrichten. Traefik neu erstellen und den Stack mit der zusätzlichen Admin-Datei starten. Die Verwaltung liegt dann beispielsweise unter `https://rocket.example.org:18080/admin`.
+Für den optionalen Admin-Router in Traefiks statischer Konfiguration unter `entryPoints` den Eintrag `rocketadmin` mit `address: ":18080"` anlegen. Den Port in Traefiks Compose-Datei nur an die LAN-Adresse des Servers binden, beispielsweise `192.0.2.10:18080:18080`. Der lokale DNS-Eintrag für `RV_DOMAIN` muss auf die LAN-Adresse zeigen. Keine WAN-Portweiterleitung für diesen Port einrichten. Traefik neu erstellen und den Stack mit der zusätzlichen Admin-Datei starten. Die Verwaltung liegt dann beispielsweise unter `https://rocket.example.org:18080/admin`.
 
 ## Aktualisieren
 

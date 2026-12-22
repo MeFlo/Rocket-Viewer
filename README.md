@@ -61,5 +61,3 @@ flowchart LR
 | Die 2D-Ansicht lässt sich auf dem zweiten PC nicht öffnen. | Für die Bewegungen braucht die App die lokale Originaldatei. Importiere sie auf diesem PC. |
 | Die Live-Ansicht bleibt leer. | Stats API, Spielerkonto und Playlist prüfen. Unbekannte Playlists werden nicht automatisch aufgezeichnet. |
 | Der Upload bleibt im Puffer. | Serveradresse, Spielerslot und zugehörigen Token prüfen. Bei einem Versionskonflikt [Server und Clients aktualisieren](docs/Server.md#aktualisieren). |
-
-Die [Projektspezifikation](https://github.com/MeFlo/Doku/blob/main/Projekte/Rocket-League-Statistik/README.md) beschreibt den Hintergrund des Projekts.

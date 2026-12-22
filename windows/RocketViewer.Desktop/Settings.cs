@@ -8,7 +8,7 @@ internal sealed class Settings
 {
     public string Player { get; set; } = "spieler1";
     public string Token { get; set; } = "";
-    public string Server { get; set; } = "https://rocket.flogoe.de";
+    public string Server { get; set; } = "http://127.0.0.1:8080";
     public Dictionary<string, string> Accounts { get; set; } = new();
     public Dictionary<string, string> PlayerNames { get; set; } = new();
     public int ConfigurationVersion { get; set; }

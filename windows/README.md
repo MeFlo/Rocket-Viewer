@@ -5,7 +5,7 @@ Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt si
 ## Start
 
 1. Bei einem frischen Git-Checkout zuerst die App [bauen und veröffentlichen](#build-und-prüfungen). Anschließend `artifacts/RocketViewer.exe` aus dem Ordner `windows` ausführen. Die Einzeldatei enthält die Windows-x64-Laufzeit.
-2. Unter **Einstellungen** die bisherige `client.json` importieren oder Spielerslot, HTTPS-Adresse und persönlichen Token eingeben. Ersetze die voreingestellte Adresse durch die deines Servers. Läuft er auf demselben PC, verwende `http://127.0.0.1:8080`.
+2. Unter **Einstellungen** die bisherige `client.json` importieren oder Spielerslot, HTTPS-Adresse und persönlichen Token eingeben. Für einen entfernten Server die eigene HTTPS-Adresse eintragen. Auf demselben PC gilt die Voreinstellung `http://127.0.0.1:8080`.
 3. Die bisherige Kommandozeilen-Erfassung beenden, bevor die native App im selben Spiel verwendet wird.
 4. Falls die Stats API noch nicht eingerichtet wurde, Rocket League schließen und **Stats API einrichten** verwenden. Bei Bedarf den Ordner mit `TAGame` auswählen. Die vorhandene Konfigurationsdatei wird vor einer Änderung gesichert.
 5. Für **Eigenes Konto auslesen** Rocket League öffnen, in ein Match gehen und den eigenen Anzeigenamen eingeben. Ein erfolgreich erkanntes Konto steht anschließend im Eingabefeld für die PrimaryId. Die Konfiguration mit **Speichern und starten** übernehmen.
