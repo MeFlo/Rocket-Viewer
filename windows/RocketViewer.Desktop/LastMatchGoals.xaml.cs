@@ -27,6 +27,7 @@ public partial class LastMatchGoals : UserControl
     public LastMatchGoals()
     {
         InitializeComponent();
+        FieldShots.Scope.Visibility=Visibility.Collapsed;
         IsVisibleChanged += (_, _) => { if (IsVisible) _ = Load(); };
         Render();
     }
@@ -111,7 +112,13 @@ public partial class LastMatchGoals : UserControl
         finally { _loading = false; }
     }
 
-    private void SideChanged(object sender, SelectionChangedEventArgs e) => Render();
+    private void FitMaps(object sender, SizeChangedEventArgs e)
+    {
+        bool wide=e.NewSize.Width>=1000;
+        FieldColumn.Width=wide ? new GridLength(1,GridUnitType.Star) : new GridLength(0);
+        Grid.SetColumn(FieldShots,wide?1:0);
+        Grid.SetRow(FieldShots,wide?0:1);
+    }
 
     internal static BitmapSource DensityImage((double X, double Y, bool BlueGoal)[] points, int height = 78)
     {
@@ -145,17 +152,27 @@ public partial class LastMatchGoals : UserControl
 
     private void Render()
     {
-        if (HeatSurface is null) return;
+        if (FieldShots is null) return;
         string slot=_settings?.Player??"spieler1";
         FieldShots.Update(_localShots.Concat(_storedShots),new(){[_match??""]=_team},slot,_settings?.NameFor(slot)??"");
-        var local = GoalHeatmapData.Points(_local);
-        var server = GoalHeatmapData.Points(_stored);
-        var points = (server.Count >= local.Count ? server : local)
-            .Where(item => Side.SelectedIndex is not (1 or 2) || item.BlueGoal == (Side.SelectedIndex == 1)).ToArray();
-        HeatSurface.Source = points.Length > 0 ? DensityImage(points) : null;
-        MatchInfo.Text = _description ?? "Das letzte abgeschlossene Match wird vom Server geladen.";
-        Coverage.Text = points.Length > 0
-            ? $"{points.Length} {(points.Length == 1 ? "Tor" : "Tore")} mit bestätigter Position · Blick vom Spielfeld · hellere Bereiche zeigen mehr Treffer"
-            : "Für diese Auswahl liegt keine verwertbare Torposition vor.";
+        var local=GoalHeatmapData.Points(_local);
+        var server=GoalHeatmapData.Points(_stored);
+        MatchInfo.Text=_description??"Das letzte abgeschlossene Match wird vom Server geladen.";
+        bool known=_team is 0 or 1;
+        bool leftBlue=!known || LiveMatchState.IsTeamGoal(_team,true)==true;
+        void Draw(bool blue, string label, TextBlock title, TextBlock count, Image surface, Border frame, TextBlock empty)
+        {
+            var a=local.Where(p=>p.BlueGoal==blue).ToArray();
+            var b=server.Where(p=>p.BlueGoal==blue).ToArray();
+            var points=b.Length>=a.Length?b:a;
+            title.Text=label;
+            string target=blue?"Blaues Tor":"Oranges Tor";
+            count.Text=$"{target} · {points.Length} {(points.Length==1?"Position":"Positionen")}";
+            frame.SetResourceReference(Border.BorderBrushProperty,blue?"Accent":"SecondaryAccent");
+            empty.Visibility=points.Length==0?Visibility.Visible:Visibility.Collapsed;
+            surface.Source=points.Length==0?null:DensityImage(points);
+        }
+        Draw(leftBlue,known?"Tore deines Teams":"Treffer ins blaue Tor",OwnTitle,OwnCount,OwnHeat,OwnFrame,OwnEmpty);
+        Draw(!leftBlue,known?"Tore der Gegner":"Treffer ins orange Tor",RivalTitle,RivalCount,RivalHeat,RivalFrame,RivalEmpty);
     }
 }

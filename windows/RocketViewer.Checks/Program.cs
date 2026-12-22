@@ -238,9 +238,21 @@ timer.Start(match, goalTime, 68, false);
 Require(!timer.ShouldHide(match, "ClockUpdatedSeconds", goalTime.AddMilliseconds(200), null, 67), "Frühes Torpaket blendete Hinweis aus.");
 Require(!timer.ShouldHide(match, "GoalReplayStart", goalTime.AddSeconds(1), true, 68), "Hinweis endete beim Replay-Start.");
 Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(6), true, 68), "Hinweis endete während des Replays.");
+Require(!timer.ShouldHide(match, "ClockUpdatedSeconds", goalTime.AddSeconds(6.1), null, 67), "Uhr beendete laufendes Replay.");
+Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(7), false, 67), "Status beendete laufendes Replay.");
+Require(!timer.ShouldHide(match, "GoalReplayWillEnd", goalTime.AddSeconds(8), false, 67), "Replay-Vorwarnung beendete Anzeige.");
 Require(timer.ShouldHide(match, "GoalReplayEnd", goalTime.AddSeconds(9), null, null), "Replay-Ende blendete Hinweis nicht aus.");
 timer.Start(match, goalTime, 68, false);
 Require(timer.ShouldHide(match, "ClockUpdatedSeconds", goalTime.AddSeconds(3), null, 67), "Spieluhr hat den Hinweis nicht ausgeblendet.");
+timer.Start(match, goalTime, 68, true);
+Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(1), false, 67), "Einzelnes Statuspaket beendete Replay.");
+Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(2), true, 68), "Partner-Replay ausgeblendet.");
+Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(7), false, 68), "Entprellung nicht zurückgesetzt.");
+Require(timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(8), false, 68), "Partner-Replay blieb sichtbar.");
+timer.Start(match, goalTime, 68, false);
+Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(.2), false, 67) &&
+        !timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(2), false, 67), "Nachlaufende Uhr beendete Anzeige vor Replay.");
+Require(timer.ShouldHide(match, "CountdownBegin", goalTime.AddSeconds(3), null, null), "Anzeige blieb beim Anstoß sichtbar.");
 originalGoal["Scorer"] = new JsonObject { ["TeamNum"] = 0 };
 originalGoal["ImpactLocation"] = new JsonObject { ["X"] = -160d, ["Y"] = -5289d, ["Z"] = 179d };
 Require(GoalHeatmapData.Project([new(goalTime, originalGoal)]).Count == 0,
