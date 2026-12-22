@@ -181,5 +181,15 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(summary.goals,1);
   assert.equal(summary.wins,1);
   assert.equal(summary.matches,1);
+  const exitId = randomUUID();
+  const exitRecord = (event,data) => ({at,sessionId,matchGuid:exitId,matchType:'ranked',event,data});
+  for (const records of [
+    [exitRecord('UpdateState',{Game:{bHasWinner:true,Winner:'Orange'}}),exitRecord('MatchEnded',{})],
+    [exitRecord('MatchEnded',{}),exitRecord('MatchDestroyed',{})]
+  ]) {
+    const upload = { ...batch, source:'simulation', id:randomUUID(), records };
+    assert.equal((await request('/api/batches',tokens.spieler2,upload)).status,200);
+    assert.equal((await read('matches')).matches.find(m=>m.match_guid===exitId).recordings[0].winner,1);
+  }
   assert.equal((await request('/api/statistics?source=real&days=-1', tokens.spieler1)).status, 400);
 });

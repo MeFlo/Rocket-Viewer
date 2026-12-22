@@ -5,6 +5,13 @@ namespace RocketViewer;
 
 public partial class App : Application
 {
+    // WPF bindings and calendars use Language independently of the thread culture.
+    static App()
+    {
+        FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
+            new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage("de-DE")));
+    }
+
     private Mutex? _instance;
 
     protected override void OnStartup(StartupEventArgs e)

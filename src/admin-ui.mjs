@@ -1,7 +1,7 @@
 const byId = id => document.getElementById(id);
 const integer = new Intl.NumberFormat('de-DE');
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
-const timestamp = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
+const timestamp = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 let token = '';
 let loading = false;
 let generation = 0;

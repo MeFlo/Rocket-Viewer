@@ -193,6 +193,17 @@ viewport.Update(withScore with { MatchGuid = Guid.NewGuid().ToString(), Data = n
 Require(LiveMatchState.TeamScore(viewport.Snapshot!.Data, 0) is null, "Der Spielstand wurde ins nächste Match übernommen.");
 Require(!JsonSerializer.Serialize(withScore with { OwnDisplayName = "privater Anzeigename" }, Settings.Json).Contains("privater Anzeigename"),
     "Der lokale Anzeigename wurde für den Upload serialisiert.");
+var closedMatch = JsonNode.Parse("""
+[{"recordings":[
+ {"player":"spieler1","type":"ranked","state":{"Game":{"bHasWinner":true,"Winner":"Orange"},"Players":[{"PlayerSlot":"spieler1","TeamNum":0},{"PlayerSlot":"spieler2","TeamNum":0}]}},
+ {"player":"spieler2","type":"ranked","left":"exit","state":{"Players":[]}}
+]}]
+""")!.AsArray();
+Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="N","Partnerdaten nach Schließen verloren.");
+closedMatch[0]!["recordings"]![0]!["state"]!["Players"]![1]!["TeamNum"]=1;
+Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="S","Gegner dem eigenen Team zugeordnet.");
+closedMatch[0]!["recordings"]![0]!["state"]!["Game"]!["bHasWinner"]=false;
+Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="?","Abbruch als Ergebnis gewertet.");
 var history=new JsonArray();
 foreach(int winner in new[]{0,1,-1,0,0,1}){
     var sources=new JsonArray();

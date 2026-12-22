@@ -121,10 +121,13 @@ function summarizeBatch(records) {
       match.stateAt = at;
       match.state = data;
     }
-    if (event === 'MatchEnded' && (!match.ended || at >= match.ended)) {
-      match.ended = at;
-      match.winner = [0, 1].includes(data.WinnerTeamNum) ? data.WinnerTeamNum : null;
-    }
+    const game = event === 'UpdateState' ? data.Game : null;
+    const winner = event === 'MatchEnded' ? data.WinnerTeamNum :
+      game?.bHasWinner === true ? ['Blue', 'Orange'].indexOf(game.Winner) : null;
+    if (winner === 0 || winner === 1) {
+      if (match.winner == null || at >= match.ended) match.winner = winner;
+      if (!match.ended || at > match.ended) match.ended = at;
+    } else if (event === 'MatchEnded' && !match.ended) match.ended = at;
     if (event === 'MatchDestroyed' && (!match.left || at >= match.left)) match.left = at;
     matches.set(matchGuid, match);
   }
@@ -187,8 +190,8 @@ export async function persistBatch(pool, player, batch) {
           state = CASE WHEN excluded.state_at IS NOT NULL AND
             (match_sources.state_at IS NULL OR excluded.state_at >= match_sources.state_at)
             THEN excluded.state ELSE match_sources.state END,
-          winner = CASE WHEN excluded.ended_at IS NOT NULL AND
-            (match_sources.ended_at IS NULL OR excluded.ended_at >= match_sources.ended_at)
+          winner = CASE WHEN excluded.winner IS NOT NULL AND
+            (match_sources.winner IS NULL OR excluded.ended_at >= match_sources.ended_at)
             THEN excluded.winner ELSE match_sources.winner END,
           ended_at = greatest(match_sources.ended_at, excluded.ended_at),
           left_at = greatest(match_sources.left_at, excluded.left_at)

@@ -30,11 +30,25 @@ internal static class RecentForm
             var rows = sources.OfType<JsonObject>().ToArray();
             var own = rows.FirstOrDefault(r => GameCapture.Str(r,"player") == slot);
             if (own is null || GameCapture.Str(own,"type") is not ("ranked" or "casual" or "turnier")) continue;
-            if (!rows.Any(r => r["ended"] != null) && own["left"] == null) continue;
-            var winners = rows.Select(r => GameCapture.Integer(r,"winner")).Where(n => n is 0 or 1).Distinct().ToArray();
+            var winners = rows.SelectMany(r =>
+            {
+                var game = r["state"]?["Game"] as JsonObject;
+                int? confirmed = GameCapture.Flag(game, "bHasWinner")
+                    ? GameCapture.Str(game, "Winner") switch { "Blue" => 0, "Orange" => 1, _ => (int?)null }
+                    : null;
+                return new[] { GameCapture.Integer(r,"winner"), confirmed };
+            }).Where(n => n is 0 or 1).Distinct().ToArray();
+            if (winners.Length == 0 && !rows.Any(r => r["ended"] != null) && own["left"] == null) continue;
             var players = own["state"]?["Players"] as JsonArray;
             var player = players?.OfType<JsonObject>().FirstOrDefault(p => GameCapture.Str(p,"PlayerSlot") == slot);
             var team = GameCapture.Integer(player,"TeamNum");
+            if (team is not (0 or 1))
+            {
+                var teams = rows.SelectMany(r => (r["state"]?["Players"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+                    .Where(p => GameCapture.Str(p,"PlayerSlot") == slot)
+                    .Select(p => GameCapture.Integer(p,"TeamNum")).Where(t => t is 0 or 1).Distinct().ToArray();
+                if (teams.Length == 1) team = teams[0];
+            }
             var code = winners.Length != 1 || team is not (0 or 1) ? "?" : winners[0] == team ? "S" : "N";
             string result = code switch { "S" => "Sieg", "N" => "Niederlage", _ => "Ergebnis unbekannt" };
             if (DateTimeOffset.TryParse(GameCapture.Str(match,"latest_at"),out var time))
