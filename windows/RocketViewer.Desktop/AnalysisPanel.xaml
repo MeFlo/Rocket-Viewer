@@ -36,6 +36,7 @@
     </DataGrid>
     <TextBlock x:Name="Comparison" Margin="0,10" TextWrapping="Wrap"/>
     <Expander x:Name="Timeline" Header="Ereignisverlauf" Foreground="{DynamicResource Foreground}"><ListBox x:Name="Events" MaxHeight="240" Background="{DynamicResource Panel}" Foreground="{DynamicResource Foreground}"/></Expander>
+    <local:ShotMap x:Name="FieldShots" Margin="0,12,0,0"/>
     <WrapPanel Margin="0,15,0,6">
      <TextBlock Text="Heatmaps und Trends" FontSize="19" FontWeight="SemiBold"/>
      <ComboBox x:Name="Chart" MinWidth="180" Margin="18,0" SelectionChanged="ChartChange"/>
@@ -43,10 +44,6 @@
                AutomationProperties.Name="Tor auswählen" Visibility="Collapsed" Margin="0,0,8,0">
       <ComboBoxItem Content="Alle Treffer"/><ComboBoxItem Content="Ins blaue Tor"/><ComboBoxItem Content="Ins orange Tor"/>
       <ComboBoxItem Content="Tore fürs eigene Team"/><ComboBoxItem Content="Gegentore"/>
-     </ComboBox>
-     <ComboBox x:Name="ShotScope" Width="140" SelectedIndex="0" SelectionChanged="ChartChange"
-               AutomationProperties.Name="Schützen auswählen" Visibility="Collapsed" Margin="0,0,8,0">
-      <ComboBoxItem Content="Tore meines Teams"/><ComboBoxItem Content="Eigene Tore"/>
      </ComboBox>
      <TextBlock Text="Zoom" VerticalAlignment="Center"/><Slider x:Name="Zoom" Width="115" Minimum="1" Maximum="4" ValueChanged="ZoomChanged"/>
     </WrapPanel>

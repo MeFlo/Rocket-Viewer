@@ -16,5 +16,6 @@
     <Compile Include="../RocketViewer.Desktop/ViewerClient.cs" Link="ViewerClient.cs"/>
     <Compile Include="../RocketViewer.Desktop/RecentForm.cs" Link="RecentForm.cs"/>
     <Compile Include="../RocketViewer.Desktop/SharedGoals.cs" Link="SharedGoals.cs"/>
+    <Compile Include="../RocketViewer.Desktop/ShotOrigin.cs" Link="ShotOrigin.cs"/>
   </ItemGroup>
 </Project>

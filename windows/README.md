@@ -34,14 +34,14 @@ Bei aufeinanderfolgenden öffentlichen Standardmatches zeigt die Live-Ansicht ab
 - Bei derselben Match-ID zeigt die Live-Ansicht Blau, Orange und die Spieluhr einmal zentral. Darunter stehen die individuellen Werte beider Spieler. Bei unterschiedlichen Matches bleiben die Spielstände getrennt.
 - Im unteren Live-Bereich stehen Tore, Schüsse, Paraden, Vorlagen und Demolierungen. Anzeigenamen aus Rocket League werden mit Matchdaten auf dem Pi gespeichert und in der Live-Leiste angezeigt, auch für Ereignisse des anderen Clients. Konto-IDs bleiben lokal. Eigene Schuss- und Paraden-Zähler ergänzen fehlende Einzelereignisse.
 
-## Analyse und Layouts
+## Analyse und Live-Ansicht
 
 Zuerst den Server mit den bisherigen Compose-Dateien und der neuen Version des Ordners src neu bauen. Beide Windows-Clients danach aktualisieren. Die bisherige Konfiguration und ausstehende Uploads bleiben erhalten.
 
 - Unter **Analyse** erscheinen zunächst 50 Matches. **Ältere laden** ergänzt eine Seite. **Gesamte Historie** lädt alle Seiten in den Arbeitsspeicher. Filter, Rekorde und Diagramme beziehen sich auf die geladene Auswahl. Bei langen Sessions auch ältere Seiten laden.
 - Ein Doppelklick zeigt den Ereignisverlauf. Mit Strg mehrere Zeilen auswählen. **Zeitraum merken** hält die aktuelle Zusammenfassung für den Vergleich mit einer zweiten Auswahl fest. Im Diagramm mit dem Regler zoomen und per Maus verschieben.
 - Eigene und gemeinsame Sessions lassen sich getrennt auswählen. Gemeinsame Zeit ist die Überschneidung beobachteter Zeitintervalle bei gleicher Teamzugehörigkeit. Ein Duell zählt separat. Die Zeit basiert auf den Uhren der PCs. Zeitabstände über zwei Sekunden zählen als mögliche Lücken. Die aktive Zeit beginnt mit erkannten Rundenstarts oder Fortsetzungen. Ein Strich bedeutet fehlende Messwerte.
-- **Sperren** abwählen, um Widgets per Maus umzusortieren. Die Pfeile ändern Breite und Höhe. Das Raster füllt freie Plätze automatisch. Profile werden pro Ansicht lokal gespeichert. Die letzte Wahl gilt automatisch für die jeweilige Spielsituation. **Standard** ist zunächst für mehrere Situationen gemeinsam aktiv. Für abweichende Einstellungen zuerst eine Kopie anlegen.
+- Die Live-Ansicht passt sich an die Fenstergröße an. Die Toranzeige erscheint unter dem Spielstand. Nur die letzten Ereignisse sind scrollbar. Alle Ansichten verwenden feste Anordnungen. Alte Layoutprofile werden ignoriert.
 - Training und freies Spiel nur nach bestätigter Playlist-ID mit der Kategorie training oder freeplay freigeben. Unbekannte Playlists bleiben gesperrt. Bot-Erkennung setzt ein ausdrückliches bBot-Signal voraus. Für die Heatmap der Kontaktpositionen wird pro Match eine Quelle verwendet. Die Torkarte ist schematisch.
 - Die Windows-Benachrichtigungen basieren auf dem letzten geladenen Serverstand. Bei ausstehenden Uploads können Rekorde und Serien veraltet sein.
 

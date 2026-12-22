@@ -16,6 +16,8 @@ public partial class LastMatchGoals : UserControl
     private string _source = "real";
     private string? _match;
     private string? _description;
+    private ShotOrigin[] _localShots=[], _storedShots=[];
+    private int? _team;
     private GoalSample[] _local = [];
     private GoalSample[] _stored = [];
     private int _revision;
@@ -37,6 +39,7 @@ public partial class LastMatchGoals : UserControl
             _revision++;
             _match = _description = null;
             _local = _stored = [];
+            _localShots=_storedShots=[]; _team=null;
             _lastLoad = -12000;
             Render();
         }
@@ -52,10 +55,11 @@ public partial class LastMatchGoals : UserControl
         MatchInfo.Text = description;
     }
 
-    internal void Finish(string match, string description, IEnumerable<CaptureRecord> records)
+    internal void Finish(string match, string description, IEnumerable<CaptureRecord> records,IEnumerable<ShotOrigin> shots,int? team)
     {
         _revision++;
         _match = match;
+        _team=team; _localShots=shots.Where(p=>p.Match==match).ToArray(); _storedShots=[];
         _description = description;
         _local = records.Where(record => record.MatchGuid == match &&
             DateTimeOffset.TryParse(record.At, out _)).Select(record =>
@@ -89,6 +93,12 @@ public partial class LastMatchGoals : UserControl
             if (_match is null) _match = GameCapture.Str(selected, "id");
             if (_description is null && DateTimeOffset.TryParse(GameCapture.Str(selected, "at"), out var date))
                 _description = $"Abgeschlossen am {date.ToLocalTime():g}";
+            _team=GameCapture.Integer(selected["stats"] as JsonObject,"TeamNum")??_team;
+            _storedShots=rows.Where(row=>GameCapture.Str(row,"id")==_match).SelectMany(row=>
+                ShotOrigin.Extract((row["events"] as JsonArray??new JsonArray()).OfType<JsonObject>()
+                    .Where(e=>e["data"] is JsonObject && DateTimeOffset.TryParse(GameCapture.Str(e,"at"),out _))
+                    .OrderBy(e=>GameCapture.Str(e,"at"),StringComparer.Ordinal)
+                    .Select(e=>new CaptureRecord(GameCapture.Str(e,"at")!,"",GameCapture.Str(e,"event")??"",(JsonObject)e["data"]!,_match)))).ToArray();
             GoalSample[] Samples(JsonObject recording) => (recording["events"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
                 .Where(row => GameCapture.Str(row, "event") == "GoalScored" && row["data"] is JsonObject &&
                     DateTimeOffset.TryParse(GameCapture.Str(row, "at"), out _))
@@ -136,6 +146,8 @@ public partial class LastMatchGoals : UserControl
     private void Render()
     {
         if (HeatSurface is null) return;
+        string slot=_settings?.Player??"spieler1";
+        FieldShots.Update(_localShots.Concat(_storedShots),new(){[_match??""]=_team},slot,_settings?.NameFor(slot)??"");
         var local = GoalHeatmapData.Points(_local);
         var server = GoalHeatmapData.Points(_stored);
         var points = (server.Count >= local.Count ? server : local)

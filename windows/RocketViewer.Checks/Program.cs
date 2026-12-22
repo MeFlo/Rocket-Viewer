@@ -112,6 +112,13 @@ var fullState=new JsonObject{["Players"]=new JsonArray(new JsonObject{["PlayerSl
 var mergedState=SharedGoals.Supplement(partialState,fullState,"spieler1")!;
 Require(mergedState["Players"]![0]!["Goals"]!.GetValue<int>()==2 && mergedState["Players"]![0]!["Shots"]!.GetValue<int>()==4 &&
     mergedState["Players"]![0]!["Participant"]==null && partialState["Players"]![0]!["Goals"]!.GetValue<int>()==1,"Live-Ergänzung verändert Rohdaten oder verwechselt Teilnehmer.");
+var shotHit=JsonNode.Parse("""{"Players":[{"Participant":9}],"Ball":{"PostHitSpeed":88,"Location":{"X":2048,"Y":2560}}}""")!.AsObject();
+var hitRecord=new CaptureRecord(sharedTime.AddSeconds(-1).ToString("O"),session,"BallHit",shotHit,match);
+var shotPoints=ShotOrigin.Extract([hitRecord,recovered.Goal]).ToArray();
+Require(shotPoints.Length==1 && shotPoints[0].X==.75 && shotPoints[0].Y==.25 && shotPoints[0].Slot=="spieler1","Falscher Schussort.");
+Require(ShotOrigin.Unique(shotPoints.Concat(shotPoints)).Length==1,"Tor aus zwei Quellen doppelt gezählt.");
+Require(!ShotOrigin.Extract([hitRecord with {MatchGuid="anderes"},recovered.Goal]).Any() &&
+    !ShotOrigin.Extract([hitRecord,hitRecord with {Event="RoundStarted"},recovered.Goal]).Any(),"Unzulässiger Kontakt zugeordnet.");
 var oldStats=new JsonObject{["Goals"]=1,["TeamNum"]=0};
 var newStats=new JsonObject{["Goals"]=2,["TeamNum"]=0};
 var fallback=SharedGoals.Counter(tick,oldStats,newStats,"spieler1");

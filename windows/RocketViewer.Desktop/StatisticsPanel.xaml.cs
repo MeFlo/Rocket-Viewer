@@ -113,12 +113,12 @@ public partial class StatisticsPanel : UserControl
         Render(false);
     }
 
-    internal void FinishMatch(string match, string description, JsonObject? personal, IEnumerable<CaptureRecord> records)
+    internal void FinishMatch(string match, string description, JsonObject? personal, IEnumerable<CaptureRecord> records, IEnumerable<ShotOrigin> shots)
     {
         _roundMatch = match;
         RoundOverview.Text = description;
         RoundPerformance.Text = RoundMetrics(personal);
-        LastGoals.Finish(match, description, records);
+        LastGoals.Finish(match, description, records, shots, GameCapture.Integer(personal,"TeamNum"));
     }
 
     private static JsonObject? Personal(JsonObject? state, string slot) =>
@@ -178,7 +178,7 @@ public partial class StatisticsPanel : UserControl
         finally { if (ReferenceEquals(_request, request)) _request = null; }
     }
 
-    private readonly WidgetBoard _tiles=new("statistik");
+    private readonly WidgetBoard _tiles=new();
     private void Render(bool reset)
     {
         string key = SelectedValue(Metric, "goals"), players = SelectedValue(Players, "both");
@@ -216,7 +216,7 @@ public partial class StatisticsPanel : UserControl
             content["1 · "+item.Label]=item.First;
             content["2 · "+item.Label]=item.Second;
         }
-        _tiles.Update("Statistik",content,"1 · Matches","1 · Siegquote","2 · Matches","2 · Siegquote");
+        _tiles.Update(content,"1 · Matches","1 · Siegquote","2 · Matches","2 · Siegquote");
     }
 
     private static double? Number(JsonObject? row, string property)

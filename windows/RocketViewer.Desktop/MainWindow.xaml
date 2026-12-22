@@ -31,10 +31,22 @@
         </ScrollViewer>
       </TabItem>
       <TabItem x:Name="LiveTab" Header="Live">
-        <DockPanel>
-          <ItemsControl x:Name="Opponents" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6">
+        <Grid SizeChanged="FitLive">
+        <Viewbox Stretch="Uniform">
+         <Grid x:Name="LiveSurface" Width="1060" Height="570">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="1.15*" MaxHeight="195"/>
+            <RowDefinition Height="1.3*" MaxHeight="210"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <DockPanel Margin="0,0,0,5">
+            <TextBlock x:Name="LiveRelation" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,12,0"/>
+            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+          <ItemsControl x:Name="Opponents"  Visibility="Collapsed" Margin="0">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -47,7 +59,144 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Border Style="{StaticResource Card}" Padding="15,9" DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            </Viewbox>
+          </DockPanel>
+          <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="10,5" Margin="0">
+              <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                <StackPanel Width="356">
+                  <DockPanel>
+                    <TextBlock x:Name="OwnMatchStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                    <TextBlock x:Name="OwnPlayerTitle" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  </DockPanel>
+                  <TextBlock x:Name="OwnTeamLabel" FontSize="13" Visibility="Collapsed"/>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="OwnScore" FontWeight="SemiBold" FontSize="34" Foreground="{DynamicResource Accent}"/>
+                    <TextBlock x:Name="OwnClock" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                  </StackPanel>
+                  <TextBlock x:Name="OwnStats" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="19"/>
+                </StackPanel>
+              </Viewbox>
+            </Border>
+            <Border x:Name="SharedScoreboard" Grid.Column="1" Style="{StaticResource Card}" Padding="6,3" Width="248" Margin="6,0" Visibility="Collapsed">
+              <Viewbox StretchDirection="DownOnly">
+                <StackPanel Width="230">
+                  <TextBlock x:Name="SharedClock" HorizontalAlignment="Center" FontSize="16"/>
+                  <UniformGrid Columns="2">
+                    <StackPanel>
+                      <TextBlock x:Name="BlueScore" FontSize="46" TextAlignment="Center" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
+                      <TextBlock Text="Blau" TextAlignment="Center"/>
+                      <TextBlock x:Name="BlueMembers" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock x:Name="OrangeScore" FontSize="46" TextAlignment="Center" FontWeight="Bold" Foreground="{DynamicResource SecondaryAccent}"/>
+                      <TextBlock Text="Orange" TextAlignment="Center"/>
+                      <TextBlock x:Name="OrangeMembers" Foreground="{DynamicResource SecondaryAccent}" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </StackPanel>
+                  </UniformGrid>
+                </StackPanel>
+              </Viewbox>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="10,5" Margin="0">
+              <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                <StackPanel Width="356">
+                  <DockPanel>
+                    <TextBlock x:Name="OtherMatchStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                    <TextBlock x:Name="OtherPlayerTitle" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  </DockPanel>
+                  <TextBlock x:Name="OtherTeamLabel" FontSize="13" Visibility="Collapsed"/>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="OtherScore" FontWeight="SemiBold" FontSize="34" Foreground="{DynamicResource SecondaryAccent}"/>
+                    <TextBlock x:Name="OtherClock" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                  </StackPanel>
+                  <TextBlock x:Name="OtherStats" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="19"/>
+                </StackPanel>
+              </Viewbox>
+            </Border>
+          </Grid>
+          <Border Grid.Row="2" x:Name="GoalCard" Style="{StaticResource Card}" Visibility="Collapsed" Padding="10,4" Margin="0,5,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="42*"/><ColumnDefinition Width="58*"/></Grid.ColumnDefinitions>
+              <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                <StackPanel Width="370">
+                  <TextBlock Text="Tor" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                  <TextBlock x:Name="GoalText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="GoalLiveScore" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="GoalMapCaption" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
+              </Viewbox>
+              <Viewbox Grid.Column="1" Stretch="Uniform">
+                <StackPanel Orientation="Horizontal">
+                  <Canvas x:Name="GoalMap" Width="260" Height="150" Background="{DynamicResource Background}" Visibility="Collapsed"/>
+                  <Canvas x:Name="GoalFront" Width="260" Height="150" Margin="12,0,0,0"
+                          Background="{DynamicResource Background}" Visibility="Collapsed"
+                          AutomationProperties.Name="Torfront aus Sicht des Spielfelds">
+                    <TextBlock Text="Torfront · Blick vom Spielfeld" Canvas.Left="30" Canvas.Top="10"
+                               Foreground="{DynamicResource Muted}" FontSize="12"/>
+                    <Path Data="M 30,110 L 30,38 L 230,38 L 230,110" Stroke="{DynamicResource Foreground}" StrokeThickness="2"/>
+                    <Path Data="M 30,110 L 230,110" Stroke="{DynamicResource Line}"/>
+                    <Ellipse x:Name="GoalFrontMarker" Width="10" Height="10" Fill="{DynamicResource SecondaryAccent}"/>
+                  </Canvas>
+                </StackPanel>
+              </Viewbox>
+            </Grid>
+          </Border>
+          <Border Style="{StaticResource Card}" Grid.Row="2" Grid.RowSpan="2" x:Name="EventCard" Margin="0,6,0,0" Padding="12,4">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                <TextBlock x:Name="FeedStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                <TextBlock Text="Letzte Ereignisse" FontWeight="SemiBold" FontSize="18"/>
+              </DockPanel>
+              <TextBlock x:Name="EmptyFeed" DockPanel.Dock="Top" Text="Noch keine Ereignisse im aktuellen Match."
+                         Padding="0,4,0,3" Foreground="{DynamicResource Muted}"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="EventScroll">
+                <ItemsControl x:Name="LiveFeed">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,5">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="75"/>
+                            <ColumnDefinition Width="108"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="100"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Clock}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Badge}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding Kind}" Value="demo">
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryAccent}"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap" Padding="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding Personal}" Value="True">
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <TextBlock Grid.Column="3" Text="{Binding Source}" Foreground="{DynamicResource Muted}" FontSize="12"
+                                     TextAlignment="Right" Padding="0,0,4,0" VerticalAlignment="Center"/>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Padding="12,4" Grid.Row="4" Margin="0,6,0,0">
             <StackPanel>
               <DockPanel Margin="0,0,0,5">
                 <TextBlock DockPanel.Dock="Right" Width="76" TextAlignment="Center" Text="Serie" ToolTip="S = Siege, N = Niederlagen. + bedeutet mindestens so viele in Folge."/>
@@ -105,138 +254,9 @@
               </ItemsControl>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource Card}" DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="14,10">
-            <DockPanel>
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
-                <TextBlock x:Name="FeedStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-                <TextBlock Text="Letzte Ereignisse" FontWeight="SemiBold" FontSize="18"/>
-              </DockPanel>
-              <TextBlock x:Name="EmptyFeed" Text="Noch keine Ereignisse im aktuellen Match."
-                         Padding="0,4,0,3" Foreground="{DynamicResource Muted}"/>
-              <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="186">
-                <ItemsControl x:Name="LiveFeed">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,5">
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="75"/>
-                            <ColumnDefinition Width="108"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="100"/>
-                          </Grid.ColumnDefinitions>
-                          <TextBlock Text="{Binding Clock}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
-                          <TextBlock Grid.Column="1" Text="{Binding Badge}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center">
-                            <TextBlock.Style>
-                              <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-                                <Style.Triggers>
-                                  <DataTrigger Binding="{Binding Kind}" Value="demo">
-                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryAccent}"/>
-                                  </DataTrigger>
-                                </Style.Triggers>
-                              </Style>
-                            </TextBlock.Style>
-                          </TextBlock>
-                          <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap" Padding="0,0,8,0" VerticalAlignment="Center">
-                            <TextBlock.Style>
-                              <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                  <DataTrigger Binding="{Binding Personal}" Value="True">
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                  </DataTrigger>
-                                </Style.Triggers>
-                              </Style>
-                            </TextBlock.Style>
-                          </TextBlock>
-                          <TextBlock Grid.Column="3" Text="{Binding Source}" Foreground="{DynamicResource Muted}" FontSize="12"
-                                     TextAlignment="Right" Padding="0,0,4,0" VerticalAlignment="Center"/>
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </DockPanel>
-          </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Visible">
-          <StackPanel>
-            <TextBlock x:Name="LiveRelation" Text="Warte auf ein Match" Foreground="{DynamicResource Muted}" Margin="0,0,0,14"/>
-            <local:WidgetBoard x:Name="LiveBoard" Margin="0,0,0,10"/>
-
-            <Border x:Name="SharedScoreboard" Style="{StaticResource Card}" Visibility="Collapsed"
-                    AutomationProperties.Name="Gemeinsamer Spielstand">
-              <StackPanel>
-                <TextBlock x:Name="SharedClock" Text="Spielzeit unbekannt" HorizontalAlignment="Center"
-                           FontSize="16" Foreground="{DynamicResource Muted}"/>
-                <Grid HorizontalAlignment="Center" Margin="0,3,0,2">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0" MinWidth="100" Margin="0,0,16,0">
-                    <TextBlock x:Name="BlueScore" Text="–" FontSize="66" FontWeight="SemiBold"
-                               Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Blau" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
-                    <TextBlock x:Name="BlueMembers" Foreground="{DynamicResource Accent}" MaxWidth="190" TextWrapping="Wrap" TextAlignment="Center" Margin="0,3,0,0"/>
-                  </StackPanel>
-                  <TextBlock Grid.Column="1" Text=":" FontSize="48" Foreground="{DynamicResource Muted}"
-                             Margin="6,9,6,0" VerticalAlignment="Top"/>
-                  <StackPanel Grid.Column="2" MinWidth="100" Margin="16,0,0,0">
-                    <TextBlock x:Name="OrangeScore" Text="–" FontSize="66" FontWeight="SemiBold"
-                               Foreground="{DynamicResource SecondaryAccent}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Orange" Foreground="{DynamicResource SecondaryAccent}" HorizontalAlignment="Center"/>
-                    <TextBlock x:Name="OrangeMembers" Foreground="{DynamicResource SecondaryAccent}" MaxWidth="190" TextWrapping="Wrap" TextAlignment="Center" Margin="0,3,0,0"/>
-                  </StackPanel>
-                </Grid>
-              </StackPanel>
-            </Border>
-            <UniformGrid Columns="2">
-              <Border Style="{StaticResource Card}">
-                <StackPanel>
-                  <TextBlock x:Name="OwnPlayerTitle" Text="Mein Spiel" FontSize="19" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="OwnTeamLabel" FontWeight="SemiBold" FontSize="13" Margin="0,4,0,0" Visibility="Collapsed"/>
-                  <TextBlock x:Name="OwnScore" Text="– : –" FontSize="58" Foreground="{DynamicResource Accent}" Margin="0,8"/>
-                  <TextBlock x:Name="OwnMatchStatus" Foreground="{DynamicResource Muted}" Margin="0,0,0,5"/>
-                  <TextBlock x:Name="OwnClock" Text="Spielzeit unbekannt"/>
-                  <TextBlock x:Name="OwnStats" Text="Warte auf Matchdaten" TextWrapping="Wrap" Margin="0,14,0,0"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource Card}">
-                <StackPanel>
-                  <TextBlock x:Name="OtherPlayerTitle" Text="Anderer Spieler" FontSize="19" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="OtherTeamLabel" FontWeight="SemiBold" FontSize="13" Margin="0,4,0,0" Visibility="Collapsed"/>
-                  <TextBlock x:Name="OtherScore" Text="– : –" FontSize="58" Foreground="{DynamicResource Accent}" Margin="0,8"/>
-                  <TextBlock x:Name="OtherMatchStatus" Foreground="{DynamicResource Muted}" Margin="0,0,0,5"/>
-                  <TextBlock x:Name="OtherClock" Text="Spielzeit unbekannt"/>
-                  <TextBlock x:Name="OtherStats" Text="Status unbekannt" TextWrapping="Wrap" Margin="0,14,0,0"/>
-                </StackPanel>
-              </Border>
-            </UniformGrid>
-            <Border x:Name="GoalCard" Style="{StaticResource Card}" Visibility="Collapsed">
-              <StackPanel>
-                <TextBlock Text="Tor" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                <WrapPanel>
-                  <Canvas x:Name="GoalMap" Width="260" Height="150" Background="{DynamicResource Background}" Visibility="Collapsed"/>
-                  <Canvas x:Name="GoalFront" Width="260" Height="150" Margin="12,0,0,0"
-                          Background="{DynamicResource Background}" Visibility="Collapsed"
-                          AutomationProperties.Name="Torfront aus Sicht des Spielfelds">
-                    <TextBlock Text="Torfront · Blick vom Spielfeld" Canvas.Left="30" Canvas.Top="10"
-                               Foreground="{DynamicResource Muted}" FontSize="12"/>
-                    <Path Data="M 30,110 L 30,38 L 230,38 L 230,110" Stroke="{DynamicResource Foreground}" StrokeThickness="2"/>
-                    <Path Data="M 30,110 L 230,110" Stroke="{DynamicResource Line}"/>
-                    <Ellipse x:Name="GoalFrontMarker" Width="10" Height="10" Fill="{DynamicResource SecondaryAccent}"/>
-                  </Canvas>
-                </WrapPanel>
-                <TextBlock x:Name="GoalMapCaption" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" Visibility="Collapsed"/>
-                <TextBlock x:Name="GoalText" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                <TextBlock x:Name="GoalLiveScore" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
-        </DockPanel>
+         </Grid>
+        </Viewbox>
+        </Grid>
       </TabItem>
       <TabItem x:Name="StatisticsTab" Header="Statistik">
         <local:StatisticsPanel x:Name="Analytics"/>

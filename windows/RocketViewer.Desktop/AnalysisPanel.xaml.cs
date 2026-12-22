@@ -30,7 +30,7 @@ public partial class AnalysisPanel : UserControl
     readonly List<Match> matches=[];
     readonly Dictionary<string,Preset> presets=new();
     readonly List<ComboBox> inputs=[];
-    readonly WidgetBoard board=new("analyse");
+    readonly WidgetBoard board=new();
     readonly string file=Path.Combine(Settings.Root,"filter.json");
     readonly HttpClient client=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(35)};
     Session[] sessions=[];
@@ -59,7 +59,7 @@ public partial class AnalysisPanel : UserControl
         Choice("Alle Playlists");
         Choice("Alle Sessions");
         Choice("Alle Team-Sessions");
-        Chart.ItemsSource=new[]{"Siegquote nach Uhrzeit","Ballkontakte","Tor-Heatmap (Torfront)","Tore nach Tag","Tore nach Woche","Tore nach Monat","Torursprung (Draufsicht)"};
+        Chart.ItemsSource=new[]{"Siegquote nach Uhrzeit","Ballkontakte","Tor-Heatmap (Torfront)","Tore nach Tag","Tore nach Woche","Tore nach Monat"};
         Chart.SelectedIndex=0;
         try{
             foreach(var pair in JsonSerializer.Deserialize<Dictionary<string,Preset>>(File.ReadAllText(file))??new())presets[pair.Key]=pair.Value;
@@ -243,7 +243,7 @@ public partial class AnalysisPanel : UserControl
             int assists=rows.Where(m=>m.mode=="Team").SelectMany(m=>m.events).Count(e=>e.@event=="GoalScored"&&e.data["Assister"]?["PlayerSlot"]?.ToString()==slot&&e.data["Scorer"]?["PlayerSlot"]?.ToString()==(slot=="spieler1"?"spieler2":"spieler1"));
             summaries.Add($"{settings.NameFor(slot)} · Ø Tore {content[prefix+"Tore Ø"]} · Ø Punkte {content[prefix+"Punkte Ø"]} · {wins} Siege · {losses} Niederlagen · {rows.Length-wins-losses} offen · längste Serie {Run("Sieg")} Siege / {Run("Niederlage")} Niederlagen\n{Split("Team")} · {Split("Einzel")} · {Split("Duell")} · {assists} erfasste Vorlagen füreinander");
         }
-        board.Update(session==null?"Zeitraum":"Session",content,"1 · Matches","1 · Siegquote","1 · Tore Ø","2 · Matches","2 · Siegquote","2 · Tore Ø");
+        board.Update(content,"1 · Matches","1 · Siegquote","1 · Tore Ø","2 · Matches","2 · Siegquote","2 · Tore Ø");
         Overview.Text=string.Join("\n",summaries);
         if(focused!=null){
             var item=byRow.Where(x=>x.Value.id==focused).OrderByDescending(x=>x.Value.player==settings.Player).FirstOrDefault().Key;
@@ -272,32 +272,16 @@ public partial class AnalysisPanel : UserControl
         "StatfeedEvent"=>"Statistikereignis","MatchCreated"=>"Match erstellt","MatchInitialized"=>"Match bereit",
         "GoalReplayStart"=>"Torwiederholung","GoalReplayEnd"=>"Wiederholung beendet","GoalReplayWillEnd"=>"Ende der Wiederholung",
         "PodiumStart"=>"Siegerehrung",_=>"Spielereignis"};
-    private static IReadOnlyList<(double X, double Y, bool BlueGoal)> ShotOrigins(Match match, string slot, int? team, bool ownOnly)
+    void DrawShots(Match[] rows)
     {
-        if (team is not (0 or 1)) return [];
-        var points = new List<(double, double, bool)>();
-        CaptureRecord? hit = null;
-        DateTime? lastGoal = null;
-        foreach (var item in match.events.OrderBy(row => row.at))
-        {
-            var record = new CaptureRecord(new DateTimeOffset(item.at).ToString("O"), "", item.@event, item.data, match.id);
-            if (item.@event == "BallHit") { hit = record; continue; }
-            if (item.@event is "RoundStarted" or "GoalReplayStart") { hit = null; continue; }
-            if (item.@event != "GoalScored" || !LiveEventFeed.IsGoal(item.data) ||
-                (lastGoal.HasValue && (item.at - lastGoal.Value).TotalMilliseconds < 1200)) continue;
-            lastGoal = item.at;
-            var scorer = item.data["Scorer"] as JsonObject;
-            if (GameCapture.Integer(scorer, "TeamNum") != team ||
-                ownOnly && GameCapture.Str(scorer, "PlayerSlot") != slot) continue;
-            if (GoalHeatmapData.ShotContact(record, hit) is not JsonObject origin ||
-                origin["X"] is not JsonValue sideways || !sideways.TryGetValue<double>(out double x) ||
-                origin["Y"] is not JsonValue longitudinal || !longitudinal.TryGetValue<double>(out double y) ||
-                !double.IsFinite(x) || !double.IsFinite(y)) continue;
-            double direction = team == 0 ? 1 : -1;
-            points.Add((Math.Clamp(.5 + direction * y / 10240, 0, 1),
-                Math.Clamp(.5 - direction * x / 8192, 0, 1), false));
-        }
-        return points;
+        string slot=Ix(0) switch {1=>"spieler1",2=>"spieler2",_=>settings.Player};
+        var ids=rows.Select(m=>m.id).ToHashSet();
+        var sources=matches.Where(m=>ids.Contains(m.id)).ToArray();
+        var teams=sources.Where(m=>m.player==slot).ToDictionary(m=>m.id,m=>m.Stat("TeamNum"));
+        var points=sources.SelectMany(m=>ShotOrigin.Extract(m.events
+            .Where(e=>e.@event is "BallHit" or "GoalScored" or "GoalReplayStart" or "RoundStarted")
+            .OrderBy(e=>e.at).Select(e=>new CaptureRecord(new DateTimeOffset(e.at).ToString("O"),"",e.@event,e.data,m.id))));
+        FieldShots.Update(points,teams,slot,settings.NameFor(slot));
     }
 
     void ZoomChanged(object s,RoutedPropertyChangedEventArgs<double> e){if(Map!=null)Map.LayoutTransform=new ScaleTransform(Zoom.Value,Zoom.Value);}
@@ -305,10 +289,11 @@ public partial class AnalysisPanel : UserControl
     void Draw(){
         if(Map==null||Chart.SelectedIndex<0)return;
         Map.Children.Clear();
-        if (ShotScope is not null) ShotScope.Visibility = Chart.SelectedIndex == 6 ? Visibility.Visible : Visibility.Collapsed;
+
         if (GoalSide is not null) GoalSide.Visibility = Chart.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         if (GoalTeamInfo is not null) GoalTeamInfo.Visibility = Chart.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         var rows=Table.SelectedItems.Count>0?Table.SelectedItems.OfType<Row>().Where(byRow.ContainsKey).Select(r=>byRow[r]).ToArray():visible.Where(m=>m.done).ToArray();
+        if(FieldShots!=null)DrawShots(rows);
         void Box(double x,double y,double w,double h,double value,string tip){
             var r=new System.Windows.Shapes.Rectangle{Width=w,Height=h,Fill=new SolidColorBrush(Color.FromRgb(52,164,235)),Opacity=.14+.86*Math.Clamp(value,0,1),ToolTip=tip};
             Canvas.SetLeft(r,x);Canvas.SetTop(r,y);Map.Children.Add(r);
@@ -369,33 +354,6 @@ public partial class AnalysisPanel : UserControl
             else{
                 var heat = new Image { Source = LastMatchGoals.DensityImage(goals), Width = 580, Height = 208, Stretch = Stretch.Fill };
                 Canvas.SetLeft(heat,25); Canvas.SetTop(heat,24); Map.Children.Add(heat);
-            }
-        }else if(Chart.SelectedIndex==6){
-            string slot = Ix(0) switch { 1 => "spieler1", 2 => "spieler2", _ => settings.Player };
-            bool ownOnly = ShotScope?.SelectedIndex == 1;
-            var groups = rows.GroupBy(m => m.id).ToArray();
-            var points = groups.SelectMany(group =>
-            {
-                int? team = matches.FirstOrDefault(m => m.id == group.Key && m.player == slot)?.Stat("TeamNum");
-                return group.Select(match => ShotOrigins(match, slot, team, ownOnly))
-                    .OrderByDescending(found => found.Count).First();
-            }).ToArray();
-            Legend.Text = $"{(ownOnly ? "Eigene Tore" : "Teamtore")} · Sicht von {settings.NameFor(slot)} · {points.Length} eindeutig zugeordnete Ballkontakte aus {groups.Length} Matches";
-            if (points.Length == 0) Text(16, 24, "Keine eindeutig zugeordneten Schussorte für diese Auswahl.");
-            else
-            {
-                var heat = new Image { Source = LastMatchGoals.DensityImage(points, 172), Width = 340, Height = 272, Stretch = Stretch.Fill };
-                Canvas.SetLeft(heat, 145); Canvas.SetTop(heat, 12); Map.Children.Add(heat);
-                void Field(Shape shape, double x, double y)
-                {
-                    shape.SetResourceReference(Shape.StrokeProperty, "Muted");
-                    Canvas.SetLeft(shape, x); Canvas.SetTop(shape, y); Map.Children.Add(shape);
-                }
-                Field(new Rectangle { Width = 340, Height = 272, RadiusX = 12, RadiusY = 12 }, 145, 12);
-                Field(new Line { X1 = 315, X2 = 315, Y1 = 12, Y2 = 284 }, 0, 0);
-                Field(new Ellipse { Width = 38, Height = 38 }, 296, 129);
-                Text(37, 132, "Eigenes Tor");
-                Text(499, 132, "Gegnertor");
             }
         }else if(Chart.SelectedIndex==1){
             var points=rows.DistinctBy(m=>m.id).SelectMany(m=>m.events).Where(e=>e.@event=="BallHit")
