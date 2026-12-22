@@ -30,6 +30,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
     private long _lastFlush;
     private bool _simulateOffline;
     internal bool Simulation => simulation;
+    internal volatile ReplayPlayback? Playback;
     internal bool ToggleOffline() => _simulateOffline = !_simulateOffline;
 
     internal event Action<CaptureRecord>? Recorded;
@@ -108,6 +109,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                 }
                 Record(new CaptureRecord(GameCapture.Now(), session.Id, "CaptureGapEnded", new JsonObject()));
                 _local = "Stats API verbunden";
+                Playback = new ReplayPlayback(socket);
                 long lastCheck = Environment.TickCount64;
                 using var connection = CancellationTokenSource.CreateLinkedTokenSource(token);
                 Task<JsonObject?> incoming = GameCapture.Receive(socket, connection.Token);
@@ -120,6 +122,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                         {
                             var packet = await incoming;
                             if (packet is null) break;
+                            Playback.Observe(packet);
                             Interlocked.Increment(ref _packets);
                             if (_capture.Parse(packet, session.Id) is { } record) Record(record);
                             incoming = GameCapture.Receive(socket, connection.Token);
@@ -134,6 +137,8 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                 }
                 finally
                 {
+                    Playback.Disconnected();
+                    Playback = null;
                     connection.Cancel();
                     try { await incoming; }
                     catch (Exception ex) when (ex is OperationCanceledException or WebSocketException) { }

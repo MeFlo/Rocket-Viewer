@@ -120,8 +120,7 @@ public partial class MainWindow
         var items = _library;
         if (items.Length == 0 && File.Exists(index))
             items = JsonSerializer.Deserialize<Replay[]>(File.ReadAllBytes(index)) ?? [];
-        string demos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "My Games", "Rocket League", "TAGame", "Demos");
+        string demos = ReplayPlayback.Demos;
         var byPath = items.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
         int errors = 0;
         bool changed = false;
@@ -183,17 +182,20 @@ public partial class MainWindow
         PlaybackStatus.Text = "Verbinde mit Rocket League …";
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var socket = new ClientWebSocket();
-            await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{_settings.GamePort}"), timeout.Token);
-            var message = JsonSerializer.SerializeToUtf8Bytes(new { Command = "LoadReplay", Data = new { replay.Path } });
-            await socket.SendAsync(message.AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
-            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token);
-            PlaybackStatus.Text = $"Wiedergabe angefordert · {Path.GetFileName(replay.Path)}";
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            PlaybackStatus.Text = $"Warte auf Rocket League · {Path.GetFileName(replay.Path)}";
+            var loaded = _client?.Playback is { } active
+                ? await active.Load(replay.Path, timeout.Token)
+                : await ReplayPlayback.ConnectAndLoad(_settings.GamePort, replay.Path, timeout.Token);
+            PlaybackStatus.Text = "Replay geladen · " + (loaded.Length == 0 ? Path.GetFileName(replay.Path) : loaded);
         }
-        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or UriFormatException)
+        catch (TimeoutException)
         {
-            PlaybackStatus.Text = "Rocket League starten und Stats API sowie WebPort in den Einstellungen prüfen.";
+            PlaybackStatus.Text = "Rocket League hat das Laden nicht bestätigt. Im Hauptmenü erneut versuchen und prüfen, ob das Spiel die Datei öffnen kann.";
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or UriFormatException or IOException or InvalidOperationException)
+        {
+            PlaybackStatus.Text = $"Stats API auf Port {_settings.GamePort} nicht erreichbar oder getrennt. Rocket League und WebPort prüfen. {ex.Message}";
         }
         finally { _playing = false; PlayButton.IsEnabled = true; }
     }

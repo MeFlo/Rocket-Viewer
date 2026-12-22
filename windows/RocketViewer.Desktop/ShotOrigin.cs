@@ -4,6 +4,8 @@ namespace RocketViewer;
 
 internal sealed record ShotOrigin(string Match, DateTimeOffset At, double X, double Y, int Team, string? Slot)
 {
+    internal (double X, double Y) TowardsRight => Team == 0 ? (X, Y) : (1 - X, 1 - Y);
+
     internal static ShotOrigin? Create(CaptureRecord goal, JsonObject? contact)
     {
         if (goal.MatchGuid is not string match || !DateTimeOffset.TryParse(goal.At,out var at) ||

@@ -9,9 +9,14 @@ internal static class GoalHeatmapData
         Points(events).Select(point => (Math.Clamp((int)(point.X * 3), 0, 2), Math.Clamp((int)(point.Y * 3), 0, 2), point.BlueGoal)).ToArray();
 
     internal static IReadOnlyList<(double X, double Y, bool BlueGoal)> Points(IEnumerable<GoalSample> events)
+        => ConfirmedGoals(events).Select(p => (p.X, p.Y, p.BlueGoal)).ToArray();
+
+    internal record Hit(double X, double Y, bool BlueGoal, DateTimeOffset At, string? Slot);
+
+    internal static IReadOnlyList<Hit> ConfirmedGoals(IEnumerable<GoalSample> events)
     {
         var goals = events.OrderBy(sample => sample.At).ToArray();
-        var result = new List<(double, double, bool)>();
+        var result = new List<Hit>();
         GoalSample? previous = null;
         for (int i = 0; i < goals.Length; i++)
         {
@@ -40,7 +45,8 @@ internal static class GoalHeatmapData
                 }
             }
             if (Position(impact) is { } point)
-                result.Add((Math.Clamp((point.X - 30) / 200, 0, 1), Math.Clamp((point.Y - 38) / 72, 0, 1), Read(impact, "Y") < 0));
+                result.Add(new(Math.Clamp((point.X - 30) / 200, 0, 1), Math.Clamp((point.Y - 38) / 72, 0, 1),
+                    Read(impact, "Y") < 0, sample.At, GameCapture.Str(sample.Data["Scorer"] as JsonObject, "PlayerSlot")));
         }
         return result;
     }

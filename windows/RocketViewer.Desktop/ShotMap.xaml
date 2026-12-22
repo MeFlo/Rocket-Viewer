@@ -9,6 +9,13 @@
     </ComboBox>
    </WrapPanel>
    <TextBlock x:Name="Coverage" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,4,0,10"/>
+   <Grid>
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="*"/>
+     <ColumnDefinition x:Name="CombinedColumn" Width="0"/>
+     <ColumnDefinition x:Name="FrontColumn" Width="0"/>
+    </Grid.ColumnDefinitions>
+    <StackPanel>
    <Viewbox MaxHeight="322" Stretch="Uniform">
     <Canvas Width="470" Height="322">
      <Rectangle Canvas.Left="1" Canvas.Top="132" Width="37" Height="58" RadiusX="5" RadiusY="5" Fill="#224574" Stroke="#75B6FF" StrokeThickness="2"/>
@@ -28,6 +35,38 @@
     </Canvas>
    </Viewbox>
    <TextBlock Text="Blaues Tor links · Oranges Tor rechts · Helle Flächen zeigen häufige Schussorte." Foreground="{DynamicResource Muted}" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+    </StackPanel>
+    <StackPanel x:Name="CombinedPanel" Grid.Column="1" Margin="10,0" Visibility="Collapsed">
+     <Viewbox MaxHeight="322" Stretch="Uniform">
+      <Canvas Width="470" Height="322">
+       <Rectangle Canvas.Left="432" Canvas.Top="132" Width="37" Height="58" RadiusX="5" RadiusY="5" Fill="#184F50" Stroke="#65E6D0" StrokeThickness="2"/>
+       <Rectangle Canvas.Left="35" Canvas.Top="1" Width="400" Height="320" RadiusX="36" RadiusY="36" Fill="#112831" Stroke="#7294A6"/>
+       <Path Stroke="#7896AA" StrokeThickness="1.2" Data="M235,1 L235,321 M435,98 H372 V224 H435"/>
+       <Ellipse Canvas.Left="197" Canvas.Top="123" Width="76" Height="76" Stroke="#7896AA"/>
+       <Path Stroke="#65E6D0" StrokeThickness="3" Data="M64,161 H130 M116,148 L130,161 L116,174"/>
+       <Image x:Name="CombinedDensity" Width="400" Height="320" Canvas.Left="35" Canvas.Top="1" Stretch="Fill">
+        <Image.Clip><RectangleGeometry Rect="0,0,400,320" RadiusX="36" RadiusY="36"/></Image.Clip>
+       </Image>
+       <Canvas x:Name="CombinedMarkers" Width="400" Height="320" Canvas.Left="35" Canvas.Top="1"/>
+      </Canvas>
+     </Viewbox>
+     <TextBlock Text="Gemeinsame Schussorte · Zieltor immer rechts" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" Foreground="{DynamicResource Muted}"/>
+    </StackPanel>
+    <StackPanel x:Name="FrontPanel" Grid.Column="2" Visibility="Collapsed">
+     <Viewbox MaxHeight="322" Stretch="Uniform">
+      <Canvas Width="470" Height="322">
+       <TextBlock Text="Torfront" Canvas.Top="24" Width="470" TextAlignment="Center" FontSize="23" FontWeight="SemiBold"/>
+       <Grid Width="432" Height="156" Canvas.Left="19" Canvas.Top="83" Background="{DynamicResource Background}">
+        <Image x:Name="FrontHeat" Stretch="Fill"/>
+        <Border BorderThickness="4,4,4,1" BorderBrush="#65E6D0"/>
+        <TextBlock x:Name="FrontEmpty" Text="Keine bestätigte Torposition" FontSize="20" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Grid>
+       <TextBlock x:Name="FrontCount" Canvas.Top="262" Width="470" TextAlignment="Center" FontSize="21"/>
+      </Canvas>
+     </Viewbox>
+     <TextBlock Text="Blick ins Tor · Helle Stellen zeigen häufige Treffer" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" Foreground="{DynamicResource Muted}"/>
+    </StackPanel>
+   </Grid>
   </StackPanel>
  </Border>
 </UserControl>

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Net;
+using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RocketViewer;
@@ -60,6 +61,20 @@ var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
 await using var server = builder.Build();
+server.UseWebSockets();
+server.MapGet("/", async (HttpContext http) =>
+{
+    using var ws = await http.WebSockets.AcceptWebSocketAsync();
+    var bytes = new byte[4096];
+    var message = await ws.ReceiveAsync(bytes.AsMemory(), http.RequestAborted);
+    var command = JsonNode.Parse(bytes.AsSpan(0, message.Count))!;
+    Require(command["Command"]!.ToString() == "LoadReplay", "Falscher Replay-Befehl");
+    var file = command["Data"]!["FileName"]?.ToString() ?? command["Data"]!["Path"]!.ToString();
+    await Task.Delay(100);
+    var reply = JsonSerializer.SerializeToUtf8Bytes(new { Event = "ReplayCreated", Data = new { FileName = file } });
+    await ws.SendAsync(reply.AsMemory(), WebSocketMessageType.Text, true, http.RequestAborted);
+    await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, http.RequestAborted);
+});
 var data = new ConcurrentDictionary<string, JsonNode>();
 server.MapGet("/api/version", () => new { version = 1 });
 server.MapGet("/api/live", () => new { players = System.Array.Empty<object>() });
@@ -310,7 +325,13 @@ timer.Start(match, goalTime, 68, false);
 Require(!timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(.2), false, 67) &&
         !timer.ShouldHide(match, "UpdateState", goalTime.AddSeconds(2), false, 67), "Nachlaufende Uhr beendete Anzeige vor Replay.");
 Require(timer.ShouldHide(match, "CountdownBegin", goalTime.AddSeconds(3), null, null), "Anzeige blieb beim Anstoß sichtbar.");
-originalGoal["Scorer"] = new JsonObject { ["TeamNum"] = 0 };
+originalGoal["Scorer"] = new JsonObject { ["TeamNum"] = 0, ["PlayerSlot"] = "spieler1" };
+var blueShot = new ShotOrigin(match, goalTime, .75, .25, 0, "spieler1");
+var orangeShot = blueShot with { X = .25, Y = .75, Team = 1 };
+Require(blueShot.TowardsRight == (.75, .25) && orangeShot.TowardsRight == blueShot.TowardsRight,
+    "Gleichartige Angriffe beider Teams müssen auf demselben Punkt liegen.");
+Require(GoalHeatmapData.ConfirmedGoals([new(goalTime, originalGoal), new(goalTime.AddSeconds(9), replayGoal)])
+    .Single() is { Slot: "spieler1", BlueGoal: false }, "Torfront verlor den Schützen oder die Torseite.");
 originalGoal["ImpactLocation"] = new JsonObject { ["X"] = -160d, ["Y"] = -5289d, ["Z"] = 179d };
 Require(GoalHeatmapData.Project([new(goalTime, originalGoal)]).Count == 0,
     "Alte Position aus dem ersten Torpaket wurde verwendet.");
@@ -338,6 +359,14 @@ Require(LiveMatchState.TeamScore(LiveMatchState.FinalRecording(new JsonArray(par
     "Der Endstand der zweiten Aufnahme wurde nicht für das gemeinsame Match übernommen.");
 await server.StartAsync();
 settings.Server = server.Urls.Single();
+using (var playbackTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+{
+    var port = new Uri(settings.Server).Port;
+    var native = Path.Combine(ReplayPlayback.Demos, "Match 42.replay");
+    Require(await ReplayPlayback.ConnectAndLoad(port, native, playbackTimeout.Token) == "Match 42", "Replay-Dateiname");
+    var imported = Path.GetFullPath("Test ä.replay");
+    Require(await ReplayPlayback.ConnectAndLoad(port, imported, playbackTimeout.Token) == imported.Replace('\\','/'), "Replay-Pfad");
+}
 string directory = Path.Combine(Path.GetTempPath(), "RocketViewer-native-check-" + Guid.NewGuid().ToString("N"));
 var client = new ViewerClient(settings, true, directory);
 client.ToggleOffline();

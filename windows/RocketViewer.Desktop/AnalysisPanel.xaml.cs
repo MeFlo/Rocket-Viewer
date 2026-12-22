@@ -256,11 +256,16 @@ public partial class AnalysisPanel : UserControl
     void Compare(object s,SelectionChangedEventArgs e){
         if(Events==null)return;
         var selected=Table.SelectedItems.OfType<Row>().Where(byRow.ContainsKey).Select(r=>byRow[r]).ToArray();
-        Comparison.Text=string.Join("\n",selected.Select(m=>$"{m.at.ToLocalTime():g} · {settings.NameFor(m.player)} · {LiveMatchState.TeamLabel(m.Stat("TeamNum")) ?? "Team unbekannt"} · {m.result} · {m.Stat("Goals")?.ToString()??"–"} Tore · {m.Stat("Shots")?.ToString()??"–"} Schüsse · {m.Stat("Saves")?.ToString()??"–"} Paraden · {m.Stat("Assists")?.ToString()??"–"} Vorlagen · {m.Stat("Demos")?.ToString()??"–"} Demos · {m.Stat("Touches")?.ToString()??"–"} Kontakte · {m.Stat("Score")?.ToString()??"–"} Punkte · {m.gaps} erkannte Zeitlücken"));
-        foreach(var m in selected){
-            if(m.supplemented)Comparison.Text+="\nFehlende Werte aus der zweiten Aufnahme ergänzt.";
-            foreach(var gap in m.gapTimes??[])Comparison.Text+=$"\nAufzeichnungslücke {gap[0].ToLocalTime():T} – {gap[1].ToLocalTime():T}";
+        var notices = new List<string>();
+        foreach (var m in selected)
+        {
+            notices.Add($"{m.at.ToLocalTime():g} · {settings.NameFor(m.player)} · {LiveMatchState.TeamLabel(m.Stat("TeamNum")) ?? "Team unbekannt"} · {m.result} · {m.Stat("Goals")?.ToString()??"–"} Tore · {m.Stat("Shots")?.ToString()??"–"} Schüsse · {m.Stat("Saves")?.ToString()??"–"} Paraden · {m.Stat("Assists")?.ToString()??"–"} Vorlagen · {m.Stat("Demos")?.ToString()??"–"} Demos · {m.Stat("Touches")?.ToString()??"–"} Kontakte · {m.Stat("Score")?.ToString()??"–"} Punkte · {m.gaps} erkannte Zeitlücken");
+            if (m.supplemented && m.replay == null) notices.Add("Fehlende Werte aus der zweiten Aufnahme ergänzt.");
+            foreach (var gap in m.gapTimes ?? [])
+                notices.Add($"Aufzeichnungslücke {gap[0].ToLocalTime():T} – {gap[1].ToLocalTime():T}");
         }
+        Comparison.ItemsSource = notices;
+        ComparisonScroll.ScrollToTop();
         Events.ItemsSource=selected.SelectMany(m=>m.events.Where(ev=>ev.@event!="GoalScored" || LiveEventFeed.IsGoal(ev.data)).Select(ev=>ev.at.ToLocalTime().ToString("HH:mm:ss")+"   "+settings.NameFor(m.player)+"   "+
         (LiveEventFeed.From("", new DateTimeOffset(ev.at).ToString("O"), ev.@event, ev.data, settings.Player, "", settings:settings)?.Text ?? Title(ev))+
         (LiveEventFeed.GoalSpeedKmh(ev.data) is double kmh ? $" · {kmh:0.0} km/h" : ""))).ToList();
@@ -282,7 +287,10 @@ public partial class AnalysisPanel : UserControl
         var points=sources.SelectMany(m=>ShotOrigin.Extract(m.events
             .Where(e=>e.@event is "BallHit" or "GoalScored" or "GoalReplayStart" or "RoundStarted")
             .OrderBy(e=>e.at).Select(e=>new CaptureRecord(new DateTimeOffset(e.at).ToString("O"),"",e.@event,e.data,m.id))));
-        FieldShots.Update(points,teams,slot,settings.NameFor(slot));
+        var impacts = sources.SelectMany(m => GoalHeatmapData.ConfirmedGoals(m.events
+            .Where(e => e.@event == "GoalScored").Select(e => new GoalSample(new DateTimeOffset(e.at), e.data)))
+            .Select(hit => new ShotOrigin(m.id, hit.At, hit.X, hit.Y, hit.BlueGoal ? 1 : 0, hit.Slot)));
+        FieldShots.Update(points,teams,slot,settings.NameFor(slot),impacts);
     }
 
     void ZoomChanged(object s,RoutedPropertyChangedEventArgs<double> e){if(Map!=null)Map.LayoutTransform=new ScaleTransform(Zoom.Value,Zoom.Value);}
