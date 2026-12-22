@@ -1,12 +1,12 @@
 # Rocket Viewer für Windows
 
-Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt sich über den Windows-Infobereich wieder öffnen. Der Client verwendet das vorhandene Rocket-Viewer-Protokoll des Raspberry Pi.
+Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt sich über den Windows-Infobereich wieder öffnen. Für gemeinsame Statistiken brauchst du einen [Rocket-Viewer-Server](../docs/Server.md) und einen Spielertoken.
 
 ## Start
 
-1. `artifacts/RocketViewer.exe` ausführen. Die Einzeldatei enthält die Windows-x64-Laufzeit.
-2. Unter **Einstellungen** die bisherige `client.json` importieren oder Spielerslot, HTTPS-Adresse und persönlichen Token eingeben. Auf diesem PC verwendet Spieler 1 typischerweise `https://rocket.flogoe.de`. Spieler 2 kann den eingerichteten Zugang `https://flogoe.de:8443` verwenden.
-3. Die bisherige Kommandozeilen-Enfassung beenden, bevor die native App im selben Spiel verwendet wird.
+1. Bei einem frischen Git-Checkout zuerst die App [bauen und veröffentlichen](#build-und-prüfungen). Anschließend `artifacts/RocketViewer.exe` aus dem Ordner `windows` ausführen. Die Einzeldatei enthält die Windows-x64-Laufzeit.
+2. Unter **Einstellungen** die bisherige `client.json` importieren oder Spielerslot, HTTPS-Adresse und persönlichen Token eingeben. Ersetze die voreingestellte Adresse durch die deines Servers. Läuft er auf demselben PC, verwende `http://127.0.0.1:8080`.
+3. Die bisherige Kommandozeilen-Erfassung beenden, bevor die native App im selben Spiel verwendet wird.
 4. Falls die Stats API noch nicht eingerichtet wurde, Rocket League schließen und **Stats API einrichten** verwenden. Bei Bedarf den Ordner mit `TAGame` auswählen. Die vorhandene Konfigurationsdatei wird vor einer Änderung gesichert.
 5. Für **Eigenes Konto auslesen** Rocket League öffnen, in ein Match gehen und den eigenen Anzeigenamen eingeben. Ein erfolgreich erkanntes Konto steht anschließend im Eingabefeld für die PrimaryId. Die Konfiguration mit **Speichern und starten** übernehmen.
 
@@ -38,6 +38,12 @@ Die **Übersicht** zeigt die letzten zwölf Monate oder ein Kalenderjahr in Orts
 
 **Replays → 2D-Analyse öffnen** liest die Bewegungsdaten der lokalen Originaldatei mit RocketLeagueReplayParser. Spielertausch, Zeitleiste und Sprünge zu Toren, Schüssen und möglichen Doppelcommits funktionieren ohne laufendes Spiel. Die Positionskarte ist auf Angriffe nach rechts ausgerichtet. Die Taktikwerte sind Näherungen für Standardfelder. Die verwendeten Kriterien stehen unter der Karte. Bewegungsdaten werden lokal berechnet. Dateien über 64 MiB oder mit mehr als 120.000 Frames werden von der 2D-Analyse übersprungen.
 
+### Was lief in dieser Partie schlechter als sonst?
+
+Der Rückblick unter **2D-Analyse** wertet die ganze Partie für den ausgewählten Spieler und dessen Team aus. Er vergleicht zum Beispiel die eigene Schussquote und die Gegentore des Teams mit bis zu zehn früheren lokalen Replays derselben Teamgröße. Dabei zählt das Team des ausgewählten Spielers auch nach einem Farbwechsel. Die Mitspieler können wechseln. Bei weniger als drei passenden Vergleichsspielen beschreibt die App nur das aktuelle Spiel.
+
+Bewegungswerte wie Zeit mit wenig Boost werden ergänzt, sobald genügend auswertbare Daten vorliegen. Bei einer verspielten Führung oder einer Gegentorserie kannst du zur Szene springen. Die Wiedergabe beginnt bis zu fünf Sekunden vor dem Tor. Nutze die Szene, um die Ursache selbst zu prüfen. Ein möglicher Doppelcommit allein belegt keinen Fehler.
+
 ## Zusätzliche Auswertungen aus Live-Ereignissen
 
 Für die Spieluhr und die Trennung von Live-Werten und Replay-Werten bei kombinierten Aufnahmen muss der Server mit dem aktuellen `src/analysis.mjs` neu gebaut werden. Beim Start aktualisiert der Server seinen Analyseindex im Hintergrund aus den vorhandenen Paketen. Nach Abschluss **Aktualisieren** wählen. Bestehende Aufnahmen bleiben erhalten.
@@ -47,6 +53,8 @@ Für die Spieluhr und die Trennung von Live-Werten und Replay-Werten bei kombini
 * **Spielstil & Duo** zeigt gemeinsame Kontaktorte, mögliche Passwege, Rückwechsel nach Vorstößen und zwei Trainingsziele. Für jeden Spielzug wird nur eine Aufnahme verwendet. Direkte Kontaktfolgen belegen keine Passabsicht. Die normale Spieler-API liefert weder laufende Fahrzeugpositionen noch den Boostverbrauch. Positionsabhängige Analysen bleiben in der lokalen 2D-Replay-Ansicht.
 
 ## Build und Prüfungen
+
+Installiere unter Windows das .NET 10 SDK und öffne PowerShell im Ordner `windows`. Der erste Build lädt die NuGet-Pakete. Der letzte Befehl erstellt die eigenständige EXE.
 
 ```powershell
 dotnet build .\RocketViewer.Desktop\RocketViewer.Desktop.csproj -c Release
