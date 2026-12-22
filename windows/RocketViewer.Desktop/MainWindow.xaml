@@ -262,6 +262,26 @@
         <local:StatisticsPanel x:Name="Analytics"/>
       </TabItem>
       <TabItem x:Name="AnalysisTab" Header="Analyse &amp; Historie"><local:AnalysisPanel x:Name="Reports"/></TabItem>
+      <TabItem Header="Replays">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Top">
+            <Button Content="Replays importieren…" Click="ImportReplays"/>
+            <Button x:Name="PlayButton" Content="In Rocket League abspielen" Click="PlayReplay" IsEnabled="False"/>
+          </WrapPanel>
+          <TextBlock DockPanel.Dock="Top" Name="ReplayStatus" Margin="0,10" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+          <TextBlock DockPanel.Dock="Bottom" Name="PlaybackStatus" TextWrapping="Wrap" Margin="0,10"/>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+            <ListBox Name="ReplayList" Background="{DynamicResource Background}" Foreground="{DynamicResource Foreground}"
+                     BorderBrush="{DynamicResource Line}" SelectionChanged="SelectReplay" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0,0,0">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock Name="ReplayDetails" TextWrapping="Wrap" LineHeight="24" Text="Speichere ein Replay in Rocket League oder importiere eine .replay-Datei."/>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </DockPanel>
+      </TabItem>
       <TabItem x:Name="SettingsTab" Header="Einstellungen">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel MaxWidth="690" HorizontalAlignment="Left">

@@ -33,12 +33,14 @@ export async function statistics(pool, source, days, category) {
       GROUP BY match_guid
     ), outcomes AS (
       SELECT m.player, m.match_guid, m.finished_at, settled.winner,
+        (SELECT lower(item) FROM jsonb_array_elements_text(m.personal->'Loadout') AS items(item)
+          WHERE item ~* '^body_.+' LIMIT 1) AS body,
         CASE WHEN m.personal ->> 'TeamNum' IN ('0', '1') THEN (m.personal ->> 'TeamNum')::smallint END AS team,
         ${values.join(', ')}
       FROM included m
       LEFT JOIN settled USING (match_guid)
     )
-    SELECT player, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+    SELECT player, body, grouping(body) AS without_body, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
       max(goals) AS best_goals,
       (array_agg(match_guid ORDER BY finished_at DESC,match_guid))[1] AS latest,
       coalesce(array_position(array_agg((team=winner) IS TRUE ORDER BY finished_at DESC,match_guid),false)-1,count(*)::int) AS streak,
@@ -48,11 +50,16 @@ export async function statistics(pool, source, days, category) {
       count(*) FILTER (WHERE team IS NULL OR winner IS NULL)::int AS unknown,
       ${aggregates.join(', ')}
     FROM outcomes
-    GROUP BY GROUPING SETS ((player), (player, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')))
+    GROUP BY GROUPING SETS ((player), (player, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')), (player, body))
     ORDER BY player, day NULLS FIRST
   `, [source, days, category]);
+  const general = rows.filter(row => row.without_body === 1)
+    .map(({ body, without_body, ...row }) => row);
   return {
-    totals: rows.filter(row => row.day === null),
-    days: rows.filter(row => row.day !== null),
+    vehicles: rows.filter(row => row.without_body === 0)
+      .map(({player, body, matches, wins, losses, unknown, goals, goals_samples}) =>
+        ({player, body, matches, wins, losses, unknown, goals, goals_samples})),
+    totals: general.filter(row => row.day === null),
+    days: general.filter(row => row.day !== null),
   };
 }

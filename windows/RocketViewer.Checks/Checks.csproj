@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../RocketViewer.Desktop/Replay.cs" Link="Replay.cs"/>
     <Compile Include="../RocketViewer.Desktop/Settings.cs" Link="Settings.cs"/>
     <Compile Include="../RocketViewer.Desktop/GameCapture.cs" Link="GameCapture.cs"/>
     <Compile Include="../RocketViewer.Desktop/OpponentSeries.cs" Link="OpponentSeries.cs"/>

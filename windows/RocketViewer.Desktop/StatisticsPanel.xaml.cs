@@ -36,6 +36,7 @@ public partial class StatisticsPanel : UserControl
     }
     private string _source = "real";
     private JsonArray _recent = new(), _days = new(), _totals = new();
+    private JsonArray? _vehicles;
     private CancellationTokenSource? _request;
     private bool _ready;
 
@@ -102,7 +103,7 @@ public partial class StatisticsPanel : UserControl
         PlayerTwoColumn.Header = PlayerTwoChoice.Content = second;
         PlayerOneLegend.Text = "● " + first;
         PlayerTwoLegend.Text = "● " + second;
-        if (newSource) { _totals = new(); _days = new(); Render(true); }
+        if (newSource) { _vehicles = null; _totals = new(); _days = new(); Render(true); }
         if (IsVisible) _ = Load(newSource);
     }
 
@@ -155,6 +156,7 @@ public partial class StatisticsPanel : UserControl
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 var fallback = FromRecent(_recent, period, category);
+                _vehicles = null;
                 _days = fallback.Days;
                 _totals = fallback.Totals;
                 Status.Text = "Vorschau aus den letzten 30 Servermatches. Der vollständige Verlauf ist nach dem Serverupdate verfügbar.";
@@ -164,6 +166,7 @@ public partial class StatisticsPanel : UserControl
                 response.EnsureSuccessStatusCode();
                 var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(request.Token)) as JsonObject;
                 request.Token.ThrowIfCancellationRequested();
+                _vehicles = body?["vehicles"] as JsonArray;
                 _days = body?["days"] as JsonArray ?? new JsonArray();
                 _totals = body?["totals"] as JsonArray ?? new JsonArray();
                 Status.Text = "Abgeschlossene und verlassene Matches. Unbekannte Ergebnisse bleiben bei der Siegquote außen vor.";
@@ -179,9 +182,34 @@ public partial class StatisticsPanel : UserControl
     }
 
     private readonly WidgetBoard _tiles=new();
+    private static string CarName(string? body) => body switch
+    {
+        "body_grain" => "Fennec",
+        "body_octane" => "Octane",
+        null => "Ohne Fahrzeugdaten",
+        _ => body
+    };
+
+    private void RenderVehicles(string players)
+    {
+        var rows = (_vehicles ?? new JsonArray()).OfType<JsonObject>()
+            .Where(r => players == "both" || GameCapture.Str(r,"player") == players)
+            .Select(r => new {
+                Player = _settings?.NameFor(GameCapture.Str(r,"player")!) ?? GameCapture.Str(r,"player"),
+                Car = CarName(GameCapture.Str(r,"body")),
+                Matches = Number(r,"matches"), Wins = Number(r,"wins"), Losses = Number(r,"losses"),
+                WinRate = ReadMetric(r,"winrate"), Goals = ReadMetric(r,"goals")
+            }).OrderBy(r => r.Player).ThenByDescending(r => r.Matches).ThenBy(r => r.Car).ToArray();
+        Vehicles.ItemsSource = rows;
+        VehicleNote.Text = _vehicles == null ? "Fahrzeugdaten benötigen die aktuelle Serverversion." :
+            rows.Length == 0 ? "Keine Spiele für diese Auswahl." :
+            "Siegquote aus entschiedenen Spielen · Ø Tore aus Spielen mit erfassten Torwerten";
+    }
+
     private void Render(bool reset)
     {
         string key = SelectedValue(Metric, "goals"), players = SelectedValue(Players, "both");
+        RenderVehicles(players);
         var lines = Settings.Slots.Where(slot => players == "both" || slot == players)
             .Select(slot =>
             {

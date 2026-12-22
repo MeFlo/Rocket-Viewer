@@ -10,6 +10,25 @@ static void Require(bool expected, string message)
     if (!expected) throw new Exception(message);
 }
 
+if (args is ["--replays", var replayDirectory])
+{
+    int total = 0, errors = 0;
+    foreach (var path in Directory.EnumerateFiles(replayDirectory, "*.replay"))
+    {
+        total++;
+        try
+        {
+            var replay = Replay.Read(path);
+            Require(replay.Frames > 0 && replay.Map.Length > 0, "Fehlende Replay-Daten");
+            Require(replay.Goals.Length == replay.Blue + replay.Orange, "Toranzahl");
+        }
+        catch (Exception ex) { errors++; Console.WriteLine($"{total}: {ex.Message}"); }
+    }
+    Console.WriteLine($"{total - errors}/{total} Replays gelesen");
+    Require(total > 0 && errors == 0, "Replay-Test fehlgeschlagen");
+    return;
+}
+
 var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));

@@ -56,7 +56,7 @@ Simulation und reale Aufzeichnung werden lokal und serverseitig getrennt gespeic
 3. Eine Playlist in `verifiedPlaylists` erst freigeben, nachdem ihre ID und Abgrenzung gegen private Matches, Beobachter und Replay-Wiedergabe in eigenen Spielen überprüft sind. Das Objekt ordnet die bestätigte numerische ID einer Kategorie aus `ranked`, `casual` oder `turnier` zu. Die Vorlage enthält eine leere Liste.
 4. `npm run client` ausführen. Der Client überwacht den Rocket-League-Prozess, arbeitet bei geschlossenem Diagnosefenster weiter und öffnet selbst kein Browserfenster.
 
-Verwendet wird der lokale WebSocket aus der [offiziellen Stats-API-Dokumentation](https://www.rocketleague.com/developer/stats-api?lang=en). An den Spielsocket werden keine Steuerbefehle gesendet.
+Verwendet wird der lokale WebSocket aus der [offiziellen Stats-API-Dokumentation](https://www.rocketleague.com/developer/stats-api?lang=en). Die Windows-App sendet auf Klick im Replay-Tab den Befehl `LoadReplay` an das lokale Spiel.
 
 ## Daten und Grenzen des Entwicklungsstands
 

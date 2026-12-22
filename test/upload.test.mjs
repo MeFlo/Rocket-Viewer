@@ -152,7 +152,7 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
     assert.equal((await request('/api/batches',tokens[slot],part)).status,200);
   };
   await uploadPart('spieler1',[
-    ['UpdateState',{Players:[{...early,PlayerSlot:'spieler1'}]}],
+    ['UpdateState',{Players:[{...early,PlayerSlot:'spieler1',Loadout:['Body_Grain','EngineAudio_DominusGT_REV']}]}],
     ['GoalScored',{GoalTime:42,GoalSpeed:110}],['MatchDestroyed',{}]
   ]);
   await uploadPart('spieler2',[
@@ -177,7 +177,13 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(rec.winner,0);
   assert.equal(rec.state.Game.Teams[0].Score,1);
   assert.equal(rec.state.Players[0].Shots,2);
-  const summary=(await read('statistics')).totals.find(p=>p.player==='spieler1');
+  const report=await read('statistics');
+  assert.equal(report.days.length,2);
+  assert.deepEqual(report.vehicles.find(v=>v.player==='spieler1'),{
+    player:'spieler1',body:'body_grain',matches:1,wins:1,losses:0,unknown:0,goals:1,goals_samples:1
+  });
+  assert.equal(report.vehicles.find(v=>v.player==='spieler2').body,null);
+  const summary=report.totals.find(p=>p.player==='spieler1');
   assert.equal(summary.goals,1);
   assert.equal(summary.wins,1);
   assert.equal(summary.matches,1);

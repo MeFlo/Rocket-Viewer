@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     public MainWindow(bool background)
     {
         InitializeComponent();
+        Loaded += StartReplayImport;
         _goalTimer.Tick += (_, _) => HideGoalNotice();
         _feedTimer.Tick += (_, _) => FlushCounters();
         var trayMenu = new Forms.ContextMenuStrip();

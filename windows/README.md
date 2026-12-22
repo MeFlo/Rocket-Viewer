@@ -14,6 +14,14 @@ Für einen ersten Verbindungscheck **Diagnose → Simulation starten** wählen. 
 
 Die Windows-Einstellungen und ausstehenden Windows-Uploads liegen unter `%LOCALAPPDATA%\RocketViewer\Windows`. Wenn der bisherige Client noch ausstehende Uploads hat, diesen Puffer zuerst beim bisherigen Client übertragen lassen.
 
+## Replays
+
+Beim Start und alle 20 Sekunden liest die App gespeicherte `.replay`-Dateien unter `Dokumente\My Games\Rocket League\TAGame\Demos`. Über **Replays → Replays importieren** lassen sich auch mehrere Dateien aus anderen Ordnern auswählen. Die App speichert selbst keine laufenden Matches als Replay.
+
+Die Datei `%LOCALAPPDATA%\RocketViewer\Windows\replays.json` enthält die lokalen Dateipfade, Spielinformationen, Spielernamen, Statistiken und Torfolgen aus den Replay-Headern. Die Daten bleiben getrennt von den Serverstatistiken. Wiederholte Importe desselben Pfads aktualisieren den Eintrag. Die Originaldatei muss für die Wiedergabe am gespeicherten Ort bleiben.
+
+Rocket League mit eingerichteter Stats API starten, im Tab **Replays** einen Eintrag auswählen und **In Rocket League abspielen** anklicken. Die App sendet `LoadReplay` mit dem Dateipfad an den konfigurierten lokalen WebPort.
+
 ## Build und Prüfungen
 
 ```powershell
