@@ -54,7 +54,7 @@ internal static class RecentForm
             if (DateTimeOffset.TryParse(GameCapture.Str(match,"latest_at"),out var time))
                 result += $" · {time.LocalDateTime:g}";
             int? goals = GameCapture.Integer(player,"Goals");
-            string category = GameCapture.Str(own, "type") switch { "ranked" => "Ranked", "turnier" => "Turnier", _ => "Casual" };
+            string category = GameCapture.Str(own, "type") switch { "ranked" => "Ranked", "turnier" => "Turnier", "replay" => "Replay", _ => "Casual" };
             string mode = GameCapture.Integer(own["state"]?["Game"] as JsonObject, "PlaylistId") switch
             {
                 1 or 10 => "1v1", 2 or 11 => "2v2", 3 or 13 => "3v3", 4 => "4v4", 34 => "Cup", _ => ""
@@ -66,7 +66,7 @@ internal static class RecentForm
             result += $"\n{category} {mode}".TrimEnd();
             if (blue.HasValue && orange.HasValue) result += $"\nBlau {blue} : {orange} Orange";
             if (goals.HasValue) result += $"\nEigene Tore: {goals}";
-            cells.Add(new(code,result,cells.Count == 0,goals,mode.Length > 0 ? mode : category == "Ranked" ? "R" : category == "Turnier" ? "Cup" : "C"));
+            cells.Add(new(code,result,cells.Count == 0,goals,mode.Length > 0 ? mode : category == "Ranked" ? "R" : category == "Turnier" ? "Cup" : category == "Replay" ? "RP" : "C"));
             if (cells.Count == count) break;
         }
         while (cells.Count < count) cells.Add(new("–","Kein weiteres Match geladen",false));

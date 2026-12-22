@@ -972,7 +972,7 @@ public partial class MainWindow : Window
         string Status, IReadOnlyList<Recording> Recordings)
     {
         public int Sources => Recordings.Count;
-        public string GermanCategory => Category switch { "ranked" => "Ranked", "casual" => "Casual", "turnier" => "Turnier", "training"=>"Training", "freeplay"=>"Freies Spiel", _ => "Unbekannt" };
+        public string GermanCategory => Category switch { "ranked" => "Ranked", "casual" => "Casual", "turnier" => "Turnier", "training"=>"Training", "freeplay"=>"Freies Spiel", "replay"=>"Replay", _ => "Unbekannt" };
         internal Recording? For(string player) => Recordings.FirstOrDefault(row => row.Player == player);
         internal static MatchRow From(JsonObject raw)
         {

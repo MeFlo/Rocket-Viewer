@@ -76,3 +76,8 @@ Für den vollständigen Statistikzeitraum und die Ereignisse des anderen Spieler
 ## Tests
 
 `npm ci` und `npm test` ausführen. Die Tests verwenden unter anderem die PostgreSQL-Engine PGlite für den HTTP-Integrationstest. Das erlaubt den Test von Migration, Commit und Duplikaterkennung ohne Docker-Installation. Die Compose-Installation auf dem Pi und die Erfassung in realen Matches benötigen einen separaten Vor-Ort-Test.
+## Replay-Synchronisierung
+
+Für den Abgleich den Server mit dem aktualisierten Quellstand und den bisher verwendeten Compose-Dateien über `docker compose … up -d --build` neu erstellen. Beim Start werden die Tabelle `replay_sources` und die Ansichten für Statistik und Analyse automatisch angelegt. Bestehende Live-Aufnahmen bleiben erhalten.
+
+Die Windows-App gleicht über `GET /api/replays` die Revisionen des angemeldeten Uploaders ab. `POST /api/replays` verarbeitet komprimierte JSON-Daten mit demselben Spielertoken wie der Live-Upload. Beide Spieler können in der Historie die bereinigten Spielwerte sehen. Die Analyse kennzeichnet die Quelle als `live`, `replay` oder `live+replay`. Bei gemeinsamer Match-ID wird pro Spieler einmal gezählt. Replay-Zähler ergänzen die Live-Daten, Spielereignisse und Sessions bleiben erhalten. Für die Spielerzuordnung siehe [Windows-Anleitung](windows/README.md).

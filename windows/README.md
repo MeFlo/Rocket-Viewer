@@ -18,7 +18,13 @@ Die Windows-Einstellungen und ausstehenden Windows-Uploads liegen unter `%LOCALA
 
 Beim Start und alle 20 Sekunden liest die App gespeicherte `.replay`-Dateien unter `Dokumente\My Games\Rocket League\TAGame\Demos`. Über **Replays → Replays importieren** lassen sich auch mehrere Dateien aus anderen Ordnern auswählen. Die App speichert selbst keine laufenden Matches als Replay.
 
-Die Datei `%LOCALAPPDATA%\RocketViewer\Windows\replays.json` enthält die lokalen Dateipfade, Spielinformationen, Spielernamen, Statistiken und Torfolgen aus den Replay-Headern. Die Daten bleiben getrennt von den Serverstatistiken. Wiederholte Importe desselben Pfads aktualisieren den Eintrag. Die Originaldatei muss für die Wiedergabe am gespeicherten Ort bleiben.
+Die Datei `%LOCALAPPDATA%\RocketViewer\Windows\replays.json` enthält die lokalen Dateipfade, Spielinformationen, Spielernamen, Statistiken und Torfolgen aus den Replay-Headern. Wiederholte Importe desselben Pfads aktualisieren den Eintrag. Die Originaldatei muss für die Wiedergabe am gespeicherten Ort bleiben.
+
+Die Windows-App synchronisiert bestehende und neue Replay-Daten automatisch mit dem konfigurierten Server. Im Tab **Replays** steht der Synchronisierungsstand. Fehlgeschlagene Übertragungen werden erneut versucht. Im Simulationsmodus startet keine Synchronisierung. Die App überträgt Match-ID bzw. Replay-ID, Datum, Karte, Spielstand, Replay-Dauer, Torfolge und Spielerwerte mit Teamnummer und optionalem Spielerslot. Namen, Kontokennungen, lokale Pfade und Originaldateien bleiben auf diesem PC.
+
+Die Zuordnung erfolgt lokal über die eingestellten Spielernamen. Frühere Namen im Tab **Replays** pro Spieler mit Semikolon getrennt eintragen und **Namen speichern** wählen. Die App aktualisiert die Zuordnung auf dem Server. Nur eindeutige Treffer zählen zur persönlichen Statistik. Ohne gemeinsame Match-ID kann die App Überschneidungen mit Live-Aufnahmen nicht sicher erkennen.
+
+Unter **Analyse & Historie → Gesamte Historie → Mit Replay** sind auch Spiele ohne Zuordnung sichtbar. Für einzelne Partien eine Tabellenzeile auswählen, für Vergleiche mehrere Zeilen mit Strg markieren. **Offensive und Defensive** zeigt Spielerwerte, Teamabschlüsse, Gegentore und Paraden. Zeitangaben für Tore sind Positionen im Replay. Spielfeldpositionen, Ballbesitz, Berührungen und Demolierungen werden aus dem Replay-Header nicht ermittelt. Für ältere Spiele in den Trends **Gesamter Zeitraum** und **Alle Kategorien** wählen.
 
 Rocket League mit eingerichteter Stats API starten, im Tab **Replays** einen Eintrag auswählen und **In Rocket League abspielen** anklicken. Die App sendet `LoadReplay` mit dem Dateipfad an den konfigurierten lokalen WebPort.
 

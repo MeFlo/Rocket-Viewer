@@ -36,6 +36,17 @@ public partial class StatisticsPanel : UserControl
     }
     private string _source = "real";
     private JsonArray _recent = new(), _days = new(), _totals = new();
+    private Replay[] _replays = [];
+    private bool _includesReplays;
+    private ReplayNames _aliases = new();
+    internal void UpdateReplays(Settings settings, Replay[] library, ReplayNames aliases)
+    {
+        _replays = library;
+        _aliases = aliases;
+        _settings ??= settings;
+        Render(true);
+        if (IsVisible) _ = Load(false);
+    }
     private JsonArray? _vehicles;
     private CancellationTokenSource? _request;
     private bool _ready;
@@ -103,7 +114,7 @@ public partial class StatisticsPanel : UserControl
         PlayerTwoColumn.Header = PlayerTwoChoice.Content = second;
         PlayerOneLegend.Text = "● " + first;
         PlayerTwoLegend.Text = "● " + second;
-        if (newSource) { _vehicles = null; _totals = new(); _days = new(); Render(true); }
+        if (newSource) { _includesReplays = false; _vehicles = null; _totals = new(); _days = new(); Render(true); }
         if (IsVisible) _ = Load(newSource);
     }
 
@@ -149,6 +160,7 @@ public partial class StatisticsPanel : UserControl
         try
         {
             string query = $"api/statistics?source={_source}&days={period}" +
+                (!_includesReplays && _source == "real" && category.Length == 0 && _replays.Length > 0 ? "&samples=1" : "") +
                 (category.Length == 0 ? "" : $"&category={category}");
             using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(settings.Server.TrimEnd('/') + "/"), query));
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
@@ -156,6 +168,7 @@ public partial class StatisticsPanel : UserControl
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 var fallback = FromRecent(_recent, period, category);
+                _includesReplays = false;
                 _vehicles = null;
                 _days = fallback.Days;
                 _totals = fallback.Totals;
@@ -167,6 +180,7 @@ public partial class StatisticsPanel : UserControl
                 var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(request.Token)) as JsonObject;
                 request.Token.ThrowIfCancellationRequested();
                 _vehicles = body?["vehicles"] as JsonArray;
+                _includesReplays = body?["includesReplays"]?.GetValue<bool>() == true;
                 _days = body?["days"] as JsonArray ?? new JsonArray();
                 _totals = body?["totals"] as JsonArray ?? new JsonArray();
                 Status.Text = "Abgeschlossene und verlassene Matches. Unbekannte Ergebnisse bleiben bei der Siegquote außen vor.";
@@ -177,6 +191,7 @@ public partial class StatisticsPanel : UserControl
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {
             Status.Text = "Statistiken sind vorübergehend nicht erreichbar.";
+            Render(reset);
         }
         finally { if (ReferenceEquals(_request, request)) _request = null; }
     }
@@ -208,12 +223,26 @@ public partial class StatisticsPanel : UserControl
 
     private void Render(bool reset)
     {
+        var days = _days;
+        var totals = _totals;
+        ReplaySummary.Text = "";
+        if (_includesReplays && _source == "real")
+            ReplaySummary.Text = $"{totals.OfType<JsonObject>().Sum(row => Number(row, "replays") ?? 0)} Spielergebnisse mit Replay auf dem Server.";
+        else if (_source == "real" && _settings != null && _replays.Length > 0 &&
+            (!Detailed || SelectedValue(Category, "") == ""))
+        {
+            days = (JsonArray)_days.DeepClone();
+            totals = (JsonArray)_totals.DeepClone();
+            int count = ReplayStatistics.Merge(_replays, _settings, _aliases, _recent, totals, days,
+                Detailed ? SelectedValue(Range, "30") : "all");
+            ReplaySummary.Text = $"{count} zusätzliche Spielergebnisse aus lokalen Replays. Frühere Namen unter „Replays“ zuordnen.";
+        }
         string key = SelectedValue(Metric, "goals"), players = SelectedValue(Players, "both");
         RenderVehicles(players);
         var lines = Settings.Slots.Where(slot => players == "both" || slot == players)
             .Select(slot =>
             {
-                var points = _days.OfType<JsonObject>().Where(row => GameCapture.Str(row, "player") == slot)
+                var points = days.OfType<JsonObject>().Where(row => GameCapture.Str(row, "player") == slot)
                     .Select(row =>
                     {
                         if (!DateOnly.TryParseExact(GameCapture.Str(row, "day"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
@@ -225,8 +254,8 @@ public partial class StatisticsPanel : UserControl
                     (Brush)FindResource(slot == "spieler1" ? "Accent" : "SecondaryAccent"), points);
             }).ToArray();
         Chart.Data(lines, key == "winrate", reset);
-        var first = _totals.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == "spieler1");
-        var second = _totals.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == "spieler2");
+        var first = totals.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == "spieler1");
+        var second = totals.OfType<JsonObject>().FirstOrDefault(row => GameCapture.Str(row, "player") == "spieler2");
         var comparison = new List<ComparisonRow>();
         foreach (var (id, label) in new[] { ("matches", "Matches"), ("wins", "Siege"), ("losses", "Niederlagen"), ("unknown", "Ohne Ergebnis") })
             comparison.Add(new ComparisonRow(label, Format(Number(first, id)), Format(Number(second, id))));

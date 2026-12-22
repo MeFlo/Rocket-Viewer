@@ -114,6 +114,10 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(stats.totals.length, 1);
   assert.equal(stats.totals[0].wins, 1);
   assert.equal(stats.totals[0].goals_median, 2);
+  const withSamples = await request('/api/statistics?source=real&days=all&category=ranked&samples=1', tokens.spieler1);
+  const samples = (await withSamples.json()).totals[0].samples;
+  assert.equal(samples[0].goals, 2);
+  assert.ok(samples[0].guid);
   assert.equal(stats.totals[0].demolitions, null);
   assert.equal(stats.days[0].shots, 4);
   assert.equal(stats.totals[0].streak,1);
@@ -198,4 +202,26 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
     assert.equal((await read('matches')).matches.find(m=>m.match_guid===exitId).recordings[0].winner,1);
   }
   assert.equal((await request('/api/statistics?source=real&days=-1', tokens.spieler1)).status, 400);
+  const replay = { version:1, id:randomUUID().replaceAll('-',''), revision:'a'.repeat(64), at, arena:'Stadium_P',
+    seconds:320, blue:1, orange:0, goals:[{team:0,second:20,scorer:0}],
+    players:[{PlayerSlot:'spieler1',Name:'private',TeamNum:0,Score:200,Goals:1,Shots:3,Assists:0,Saves:2},
+      {TeamNum:1,Score:10,Goals:0,Shots:2,Assists:0,Saves:1}] };
+  const uploadReplay = data => request('/api/replays',tokens.spieler1,data);
+  assert.equal((await uploadReplay({...replay,blue:-1})).status,422);
+  for (const id of [replay.id, replay.id, matchGuid]) assert.equal((await uploadReplay({...replay,id})).status,200);
+  const synced = async path => (await request('/api/'+path,tokens.spieler2)).json();
+  const anonymous = {...replay,id:'b'.repeat(32),players:replay.players.map(({PlayerSlot,...p})=>p)};
+  assert.equal((await uploadReplay(anonymous)).status,200);
+  assert.equal((await synced('replays')).replays.length,0);
+  const imported = (await synced('analysis?source=real')).matches;
+  assert.equal(imported.find(m=>m.id===anonymous.id).player,'unassigned');
+  const one = imported.find(m=>m.id===replay.id);
+  assert.equal(one.origin,'replay');
+  assert.equal(one.replay.Players[0].Name,undefined);
+  assert.equal(one.replay.Replay.goals[0].second,20);
+  assert.equal(imported.find(m=>m.id===matchGuid && m.player==='spieler1').origin,'live+replay');
+  const combined = (await synced('statistics?source=real&days=all')).totals.find(p=>p.player==='spieler1');
+  assert.equal(combined.replays,2);
+  assert.equal(combined.matches,2);
+  assert.equal((await synced('analysis?source=simulation')).matches.some(m=>m.origin==='replay'),false);
 });

@@ -10,8 +10,24 @@ static void Require(bool expected, string message)
     if (!expected) throw new Exception(message);
 }
 
-if (args is ["--replays", var replayDirectory])
 {
+    var config = new Settings { PlayerNames = new() { ["spieler1"] = "One" } };
+    var replay = new Replay("demo", 1, 1, "id", "guid", "", "2020-04-04 14-43-39", "map", "Online",
+        3, 1, 100, 30, [new("One", 0, 500, 3, 0, 1, 4), new("Old", 1, 200, 1, 0, 0, 2)], []);
+    var totals = JsonNode.Parse("""[{"player":"spieler1","matches":1,"goals":1,"goals_samples":1,"samples":[{"guid":"other","goals":1}]}]""")!.AsArray();
+    var days = new JsonArray();
+    Require(ReplayStatistics.Merge([replay, replay], config, new("", "Old"), [], totals, days, "all") == 2,
+        "Replay-Zuordnung oder Duplikatfilter");
+    Require(days.Count == 2 && totals[0]!["matches"]!.GetValue<int>() == 2 &&
+        totals[0]!["goals_median"]!.GetValue<double>() == 2 && totals[1]!["losses"]!.GetValue<int>() == 1,
+        "Replay-Aggregate");
+    Require(ReplayStatistics.Merge([replay with { MatchGuid = "other" }], config, new(), [], totals, [], "all") == 0 &&
+        ReplayStatistics.Merge([replay], config, new(), [], [], [], "7") == 0, "Serverabgleich oder Zeitraum");
+}
+
+if (args is ["--replays", var replayDirectory, ..])
+{
+    var library = new List<Replay>();
     int total = 0, errors = 0;
     foreach (var path in Directory.EnumerateFiles(replayDirectory, "*.replay"))
     {
@@ -19,13 +35,24 @@ if (args is ["--replays", var replayDirectory])
         try
         {
             var replay = Replay.Read(path);
+            if (replay.Players.Length > 0)
+                Require(ReplayStatistics.Merge([replay], new Settings(), new(replay.Players[0].Name), [], [], [], "all") == 1,
+                    "Replay konnte keinem Statistiktag zugeordnet werden");
             Require(replay.Frames > 0 && replay.Map.Length > 0, "Fehlende Replay-Daten");
             Require(replay.Goals.Length == replay.Blue + replay.Orange, "Toranzahl");
+            library.Add(replay);
         }
         catch (Exception ex) { errors++; Console.WriteLine($"{total}: {ex.Message}"); }
     }
     Console.WriteLine($"{total - errors}/{total} Replays gelesen");
     Require(total > 0 && errors == 0, "Replay-Test fehlgeschlagen");
+    if (args.Length == 3 && int.TryParse(args[2], out var localPort))
+    {
+        var local = new Settings { Server = $"http://127.0.0.1:{localPort}", Token = new string('a',48) };
+        var result = await ReplaySync.Run(library.ToArray(), local, new());
+        Console.WriteLine(result.Status);
+        Require(!(await ReplaySync.Run(library.ToArray(), local, new())).Changed, "Unveränderte Replays erneut übertragen");
+    }
     return;
 }
 

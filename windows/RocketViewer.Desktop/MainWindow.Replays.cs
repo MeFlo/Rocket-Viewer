@@ -12,10 +12,72 @@ public partial class MainWindow
     private readonly SemaphoreSlim _importLock = new(1);
     private Replay[] _library = [];
     private bool _playing;
+    private bool _syncing;
+    private DateTime _nextSync;
+    private async void SyncReplays(bool force)
+    {
+        if (_syncing || _simulation || _library.Length == 0 || (!force && DateTime.UtcNow < _nextSync)) return;
+        if (_settings.Validate(false) != null)
+        {
+            ReplayServer.Text = "Für den Replay-Sync Server und Zugangsdaten einrichten.";
+            return;
+        }
+        _syncing = true;
+        ReplayServer.Text = "Replays werden mit dem Server abgeglichen …";
+        var (library, current, aliases) = (_library, _settings, _aliases);
+        try
+        {
+            var result = await ReplaySync.Run(library, current, aliases);
+            ReplayServer.Text = result.Status;
+            _nextSync = DateTime.UtcNow.AddMinutes(2);
+            if (result.Changed && !_simulation)
+            {
+                RefreshReplayStatistics();
+                if (AnalysisTab.IsSelected) Reports.Open();
+            }
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException or FormatException)
+        {
+            ReplayServer.Text = "Replay-Sync fehlgeschlagen. Automatischer Neuversuch beim nächsten Scan.";
+        }
+        finally { _syncing = false; }
+        if (library != _library || current != _settings || aliases != _aliases) SyncReplays(true);
+    }
+    private ReplayNames _aliases = new();
+    private static readonly string AliasPath = Path.Combine(Settings.Root, "replay-names.json");
+
+    private void RefreshReplayStatistics()
+    {
+        Analytics.UpdateReplays(_settings, _library, _aliases);
+        Reports.Trends.UpdateReplays(_settings, _library, _aliases);
+    }
+
+    private void SaveReplayNames(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var names = new ReplayNames(ReplayFirst.Text, ReplaySecond.Text);
+            Directory.CreateDirectory(Settings.Root);
+            File.WriteAllBytes(AliasPath, JsonSerializer.SerializeToUtf8Bytes(names));
+            _aliases = names;
+            RefreshReplayStatistics();
+            PlaybackStatus.Text = "Namen gespeichert und Statistik aktualisiert.";
+            SyncReplays(true);
+        }
+        catch (Exception ex) { PlaybackStatus.Text = ex.Message; }
+    }
 
     private async void StartReplayImport(object sender, RoutedEventArgs e)
     {
         Loaded -= StartReplayImport;
+        try
+        {
+            if (File.Exists(AliasPath))
+                _aliases = JsonSerializer.Deserialize<ReplayNames>(File.ReadAllBytes(AliasPath)) ?? new();
+            ReplayFirst.Text = _aliases.First;
+            ReplaySecond.Text = _aliases.Second;
+        }
+        catch (Exception ex) { PlaybackStatus.Text = ex.Message; }
         _scanTimer.Tick += async (_, _) => await ScanReplays(null);
         _scanTimer.Start();
         await ScanReplays(null);
@@ -34,16 +96,19 @@ public partial class MainWindow
         try
         {
             var result = await Task.Run(() => UpdateLibrary(files));
-            if (!_library.SequenceEqual(result.Items))
+            bool changed = !_library.SequenceEqual(result.Items);
+            if (changed)
             {
                 var previous = ReplayList.SelectedItem as Replay;
                 _library = result.Items;
+                RefreshReplayStatistics();
                 ReplayList.ItemsSource = _library;
                 ReplayList.SelectedItem = _library.FirstOrDefault(r => r.Path == previous?.Path) ?? _library.FirstOrDefault();
             }
             ReplayStatus.Text = $"{_library.Length} Replays lokal gespeichert · Automatischer Import aus TAGame\\Demos alle 20 Sekunden";
             if (result.Errors > 0) ReplayStatus.Text += $" · {result.Errors} unvollständig oder nicht lesbar";
             if (files != null) PlaybackStatus.Text = $"{files.Length - result.Errors} Dateien eingelesen, {result.Errors} übersprungen.";
+            SyncReplays(changed || files != null);
         }
         catch (Exception ex) { ReplayStatus.Text = $"Replay-Import fehlgeschlagen: {ex.Message}"; }
         finally { _importLock.Release(); }

@@ -1,3 +1,4 @@
+import { setupReplays } from './replays.mjs';
 import { setupResults,resolvedRecording } from './results.mjs';
 import { setup,indexBatch } from './analysis.mjs';
 import { createHash } from 'node:crypto';
@@ -77,6 +78,7 @@ export async function migrate(pool) {
     }
     await setup(db);
     await setupResults(db);
+    await setupReplays(db);
     await db.query('COMMIT');
   } catch (error) {
     await db.query('ROLLBACK');
@@ -251,9 +253,9 @@ async function latestEvents(pool, source, player, matchGuid) {
 export async function recentMatches(pool, source) {
   const { rows } = await pool.query(`
     WITH page AS (
-      SELECT match_guid, max(latest_at) AS last_seen FROM match_sources
+      SELECT match_guid, max(latest_at) AS last_seen FROM viewer_matches
       WHERE source=$1 GROUP BY match_guid ORDER BY last_seen DESC,match_guid LIMIT 30
-    ) SELECT m.*,page.last_seen FROM page JOIN resolved_matches m USING(match_guid)
+    ) SELECT m.*,page.last_seen FROM page JOIN viewer_matches m USING(match_guid)
       WHERE m.source=$1 ORDER BY last_seen DESC,match_guid,player
   `, [source]);
   const grouped=new Map();
@@ -261,7 +263,7 @@ export async function recentMatches(pool, source) {
     if(!grouped.has(row.match_guid))grouped.set(row.match_guid,{
       match_guid:row.match_guid, latest_at:row.last_seen, recordings:[]
     });
-    grouped.get(row.match_guid).recordings.push(resolvedRecording(row));
+    grouped.get(row.match_guid).recordings.push({...resolvedRecording(row), origin:row.origin});
   }
   return [...grouped.values()];
 }

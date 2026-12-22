@@ -16,14 +16,14 @@ public partial class AnalysisPanel : UserControl
     sealed record Match(string id,string player,string category,string mode,string result,DateTime at,
         int? playlist,string? arena,string? session,string? sharedSession,bool done,bool aborted,bool conflict,
         bool supplemented,DateTime[][]? gapTimes,bool? bot,bool rejoined,bool late,int gaps,double? seconds,double? active,double? sharedSeconds,
-        JsonObject? stats,Event[] events)
+        JsonObject? stats,Event[] events,string? origin,JsonObject? replay)
     {
         public int? Stat(string field)=>GameCapture.Integer(stats,field);
-        public string Quality=>conflict?"Konflikt":gaps>0?"Lücke":stats==null||session==null?"Unvollständig":aborted?"Abbruch":!done?"Laufend":"Ohne Befund";
+        public string Quality=>conflict?"Konflikt":gaps>0?"Lücke":origin=="replay"?"Replay":stats==null||session==null?"Unvollständig":aborted?"Abbruch":!done?"Laufend":"Ohne Befund";
     }
     sealed record Session(string player,string session_id,DateTime? started_at,DateTime? ended_at,bool? uncertain);
     sealed record Page(Match[] matches,Session[] sessions,int? next);
-    sealed record Row(DateTime Datum,string Spieler,string Team,string Typ,string Art,int? Playlist,string? Arena,string Ergebnis,
+    sealed record Row(DateTime Datum,string Spieler,string Team,string Typ,string Quelle,string Art,int? Playlist,string? Arena,string Ergebnis,
         string Qualität,int? Tore,int? Schüsse,int? Vorlagen,int? Paraden,int? Punkte,int? Kontakte,int? Demos,string Dauer,string Aktiv,string Bots,string Wiedereintritt);
     sealed record Preset(string[] options,DateTime? start,DateTime? end,string count);
     readonly Dictionary<Row,Match> byRow=new(ReferenceEqualityComparer.Instance);
@@ -51,7 +51,7 @@ public partial class AnalysisPanel : UserControl
             box.SelectionChanged+=(_,_)=>{if(!changing)Apply();};
         }
         Choice("Beide","Spieler 1","Spieler 2");
-        Choice("Wettkampf & Casual","Ranked","Casual","Turnier","Training","Freies Spiel");
+        Choice("Alle Matches","Ranked","Casual","Turnier","Training","Freies Spiel","Mit Replay");
         Choice("Alle Spielarten","Team","Duell","Einzel");
         Choice("Alle Ergebnisse","Sieg","Niederlage","Offen");
         Choice("Alle Aufnahmen","Ohne Befund","Lücke","Abbruch","Konflikt","Unvollständig","Laufend","Ohne Abbrüche","Bot erkannt","Wiedereintritt","Später Beitritt (Hinweis)");
@@ -189,7 +189,7 @@ public partial class AnalysisPanel : UserControl
         int max=int.TryParse(Count.Text,out int n)&&n>0?n:int.MaxValue;
         visible=matches.Where(m=>
             (Ix(0)==0||m.player=="spieler"+Ix(0)) &&
-            (Ix(1)==0?m.category is not ("training" or "freeplay"):m.category==new[]{"","ranked","casual","turnier","training","freeplay"}[Ix(1)]) &&
+            (Ix(1)==0?m.category is not ("training" or "freeplay"):Ix(1)==6?m.replay!=null:m.category==new[]{"","ranked","casual","turnier","training","freeplay"}[Ix(1)]) &&
             (Ix(2)==0||m.mode==Pick(2))&&(Ix(3)==0||m.result==Pick(3))&&
             (Ix(4) switch{0=>true,3=>m.aborted,7=>!m.aborted,8=>m.bot==true,9=>m.rejoined,10=>m.late,_=>m.Quality==Pick(4)})&&
             (first==null||m.at.ToLocalTime().Date>=first)&&(last==null||m.at.ToLocalTime().Date<=last)&&
@@ -198,7 +198,8 @@ public partial class AnalysisPanel : UserControl
             .GroupBy(m=>m.player).SelectMany(g=>g.Take(max)).OrderByDescending(m=>m.at).ToArray();
         byRow.Clear();
         foreach(var m in visible){
-            var row=new Row(m.at.ToLocalTime(),settings.NameFor(m.player),LiveMatchState.TeamLabel(m.Stat("TeamNum")) ?? "Unbekannt",m.category switch{"ranked"=>"Ranked","casual"=>"Casual","turnier"=>"Turnier","training"=>"Training",_=>"Freies Spiel"},m.mode,m.playlist,m.arena,m.result,m.Quality,
+            var row=new Row(m.at.ToLocalTime(),settings.NameFor(m.player),LiveMatchState.TeamLabel(m.Stat("TeamNum")) ?? "Unbekannt",m.category switch{"ranked"=>"Ranked","casual"=>"Casual","turnier"=>"Turnier","training"=>"Training","replay"=>"Unbekannt",_=>"Freies Spiel"},
+                m.origin switch { "replay"=>"Replay","live+replay"=>"Live + Replay",_=>"Live" },m.mode,m.playlist,m.arena,m.result,m.Quality,
                 m.Stat("Goals"),m.Stat("Shots"),m.Stat("Assists"),m.Stat("Saves"),m.Stat("Score"),m.Stat("Touches"),m.Stat("Demos"),
                 Duration(m.seconds),Duration(m.active),m.bot==true?"Ja":"–",m.rejoined?"Ja":"–");
             byRow[row]=m;
@@ -287,6 +288,7 @@ public partial class AnalysisPanel : UserControl
     void ZoomChanged(object s,RoutedPropertyChangedEventArgs<double> e){if(Map!=null)Map.LayoutTransform=new ScaleTransform(Zoom.Value,Zoom.Value);}
     void ChartChange(object s,SelectionChangedEventArgs e)=>Draw();
     void Draw(){
+        ShowPerformance();
         if(Map==null||Chart.SelectedIndex<0)return;
         Map.Children.Clear();
 

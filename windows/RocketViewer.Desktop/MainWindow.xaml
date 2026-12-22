@@ -269,6 +269,15 @@
             <Button x:Name="PlayButton" Content="In Rocket League abspielen" Click="PlayReplay" IsEnabled="False"/>
           </WrapPanel>
           <TextBlock DockPanel.Dock="Top" Name="ReplayStatus" Margin="0,10" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+          <TextBlock Name="ReplayServer" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"/>
+          <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Die Statistik erkennt die eingestellten Spielernamen. Weitere Namen mit Semikolon trennen."/>
+          <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,12">
+            <TextBlock VerticalAlignment="Center" Text="Spieler 1"/>
+            <TextBox Name="ReplayFirst" Width="175" Margin="8,0,14,0"/>
+            <TextBlock VerticalAlignment="Center" Text="Spieler 2"/>
+            <TextBox Name="ReplaySecond" Width="175" Margin="8,0,14,0"/>
+            <Button Content="Namen speichern" Click="SaveReplayNames"/>
+          </WrapPanel>
           <TextBlock DockPanel.Dock="Bottom" Name="PlaybackStatus" TextWrapping="Wrap" Margin="0,10"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>

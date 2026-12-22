@@ -1,3 +1,4 @@
+import { saveReplay, validateReplay } from './replays.mjs';
 import { report,rebuild } from './analysis.mjs';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -37,7 +38,7 @@ function hasToken(header, token) {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
-async function batchBody(req) {
+async function batchBody(req, validate = validateBatch) {
   if (req.headers['content-type'] !== 'application/json' || req.headers['content-encoding'] !== 'gzip') {
     return { status: 415 };
   }
@@ -53,7 +54,7 @@ async function batchBody(req) {
     const payload = await decompress(Buffer.concat(chunks), { maxOutputLength: MAX_BODY });
     const input = JSON.parse(payload.toString('utf8'));
     if (input?.version !== VERSION) return { status: 409 };
-    const batch = validateBatch(input);
+    const batch = validate(input);
     return batch ? { batch } : { status: 422 };
   } catch (error) {
     return { status: error.code === 'ERR_BUFFER_TOO_LARGE' ? 413 : 400 };
@@ -123,18 +124,25 @@ export function apiServer(pool, { tokens, adminToken }) {
           (category !== null && !['casual', 'ranked', 'turnier'].includes(category))) {
           return json(res, 400, { error: 'Unbekannter Statistikfilter.' });
         }
-        return json(res, 200, await statistics(pool, source, period === 'all' ? null : Number(period), category));
+        return json(res, 200, await statistics(pool, source, period === 'all' ? null : Number(period), category,
+          url.searchParams.get('samples') === '1'));
       }
       if (req.method === 'GET' && url.pathname === '/api/matches' && SOURCES.includes(source)) {
         return json(res, 200, { matches: await recentMatches(pool, source) });
       }
-      if (req.method !== 'POST' || url.pathname !== '/api/batches') return closeWith(404, 'Unbekannte Route.');
+      if (req.method === 'GET' && url.pathname === '/api/replays') {
+        const { rows } = await pool.query('SELECT match_guid AS id, revision FROM replay_sources WHERE uploader=$1', [player]);
+        return json(res, 200, { replays: rows });
+      }
+      const replay = url.pathname === '/api/replays';
+      if (req.method !== 'POST' || (!replay && url.pathname !== '/api/batches')) return closeWith(404, 'Unbekannte Route.');
       if (ingesting >= 8) return closeWith(503, 'Server ausgelastet.');
       ingesting++;
       try {
-        const { batch, status } = await batchBody(req);
+        const { batch, status } = await batchBody(req, replay ? validateReplay : validateBatch);
         if (!batch) return closeWith(status, 'Upload ungültig oder inkompatibel.');
-        if (!await persistBatch(pool, player, batch)) return closeWith(422, 'Abweichender Inhalt für dieselbe Paket-ID.');
+        if (replay) await saveReplay(pool, player, batch);
+        else if (!await persistBatch(pool, player, batch)) return closeWith(422, 'Abweichender Inhalt für dieselbe Paket-ID.');
         return json(res, 200, { id: batch.id, committed: true });
       } finally {
         ingesting--;

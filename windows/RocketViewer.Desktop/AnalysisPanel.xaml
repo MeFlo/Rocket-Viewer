@@ -35,6 +35,19 @@
      </DataGrid.Resources>
     </DataGrid>
     <TextBlock x:Name="Comparison" Margin="0,10" TextWrapping="Wrap"/>
+    <Expander Header="Offensive und Defensive · Spieler und Teams" IsExpanded="True" Foreground="{DynamicResource Foreground}" Margin="0,4,0,14">
+     <StackPanel>
+      <TextBlock Name="PerformanceScope" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8"/>
+      <DataGrid Name="PerformanceRows" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column"
+        Background="{DynamicResource Panel}" RowBackground="{DynamicResource Panel}" Foreground="{DynamicResource Foreground}"
+        GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Line}" RowHeight="32" MaxHeight="330">
+       <DataGrid.Resources>
+        <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="{DynamicResource Selection}"/><Setter Property="Foreground" Value="{DynamicResource Foreground}"/><Setter Property="Padding" Value="7"/></Style>
+       </DataGrid.Resources>
+      </DataGrid>
+      <TextBlock Name="TeamBreakdown" TextWrapping="Wrap" LineHeight="24" Margin="0,8"/>
+     </StackPanel>
+    </Expander>
     <Expander x:Name="Timeline" Header="Ereignisverlauf" Foreground="{DynamicResource Foreground}"><ListBox x:Name="Events" MaxHeight="240" Background="{DynamicResource Panel}" Foreground="{DynamicResource Foreground}"/></Expander>
     <local:ShotMap x:Name="FieldShots" Margin="0,12,0,0"/>
     <WrapPanel Margin="0,15,0,6">

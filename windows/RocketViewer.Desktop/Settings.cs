@@ -59,6 +59,7 @@ internal sealed class Settings
     };
 
     internal string NameFor(string slot) =>
+        slot == "unassigned" ? "Ohne Zuordnung" :
         DisplayName(PlayerNames.GetValueOrDefault(slot)) ?? (slot == "spieler2" ? "Spieler 2" : "Spieler 1");
 
     internal static string? DisplayName(string? text)

@@ -103,9 +103,9 @@ export function timeline(parts,player) {
 
 export async function report(pool,source,offset) {
   const {rows} = await pool.query(`WITH page AS (
-    SELECT match_guid,max(latest_at) AS latest FROM match_sources WHERE source=$1
+    SELECT match_guid,max(latest_at) AS latest FROM viewer_history WHERE source=$1
     GROUP BY match_guid ORDER BY latest DESC,match_guid LIMIT 50 OFFSET $2)
-    SELECT m.*,page.latest FROM page JOIN resolved_matches m USING(match_guid)
+    SELECT m.*,page.latest FROM page JOIN viewer_history m USING(match_guid)
     WHERE m.source=$1 ORDER BY latest DESC,match_guid,player`,[source,offset]);
   const ids = [...new Set(rows.map(r=>r.match_guid))];
   const index = new Map();
@@ -151,7 +151,7 @@ export async function report(pool,source,offset) {
     return {...info,id:r.match_guid,player:r.player,at:info.start??r.latest_at,category:r.match_type,
       playlist:r.state?.Game?.PlaylistId,arena:r.state?.Game?.Arena,mode,result,
       done:Boolean(finished||left),aborted:Boolean(left&&!r.ended_at && (!finished || r.left_at<peer?.ended_at)),
-      stats:p, conflict:winners.length>1};
+      origin:r.origin, replay:r.replay_state, stats:p, conflict:winners.length>1};
   });
   const originalEvents=new Map(matches.map(m=>[m,m.events]));
   for (const m of matches) {
