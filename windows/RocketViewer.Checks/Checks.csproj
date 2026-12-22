@@ -5,6 +5,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../RocketViewer.Desktop/ApiStatistics.cs" Link="ApiStatistics.cs"/>
+    <Compile Include="../RocketViewer.Desktop/ChanceModel.cs" Link="ChanceModel.cs"/>
+    <PackageReference Include="RocketLeagueReplayParser" Version="3.20.0" />
+    <Compile Include="../RocketViewer.Desktop/ReplayFrames.cs" Link="ReplayFrames.cs"/>
+    <Compile Include="../RocketViewer.Desktop/Coaching.cs" Link="Coaching.cs"/>
+    <Compile Include="../RocketViewer.Desktop/DuoAnalysis.cs" Link="DuoAnalysis.cs"/>
     <Compile Include="../RocketViewer.Desktop/Replay.cs" Link="Replay.cs"/>
     <Compile Include="../RocketViewer.Desktop/ReplayStatistics.cs" Link="ReplayStatistics.cs"/>
     <Compile Include="../RocketViewer.Desktop/ReplaySync.cs" Link="ReplaySync.cs"/>

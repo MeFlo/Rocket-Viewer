@@ -1,0 +1,34 @@
+<UserControl x:Class="RocketViewer.ApiStatsPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Border Style="{StaticResource Card}">
+  <StackPanel>
+   <TextBlock Text="Anstoß, Zweikämpfe und Spielphasen" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+   <TextBlock Text="Abgeschlossene Spiele mit Live-Ereignissen und bekannter Teamseite. Lücken in der Aufzeichnung können die Werte verringern."
+              TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,6,0,14"/>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <TextBlock Text="Beobachtete Spiele" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock Grid.Column="1" Name="First" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
+    <TextBlock Grid.Column="2" Name="Second" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccent}" TextWrapping="Wrap"/>
+   </Grid>
+   <ItemsControl Name="Metrics">
+    <ItemsControl.ItemTemplate>
+     <DataTemplate>
+      <StackPanel>
+       <TextBlock Text="{Binding Heading}" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,16,0,5"/>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,10,0"/>
+        <TextBlock Grid.Column="1" Text="{Binding A}" TextWrapping="Wrap"/>
+        <TextBlock Grid.Column="2" Text="{Binding B}" TextWrapping="Wrap"/>
+       </Grid>
+       <TextBlock Text="{Binding Note}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12"/>
+      </StackPanel>
+     </DataTemplate>
+    </ItemsControl.ItemTemplate>
+   </ItemsControl>
+   <TextBlock Name="Empty" Text="Noch keine passenden Ballkontakte oder Tore erfasst." Margin="0,10,0,0" TextWrapping="Wrap"/>
+  </StackPanel>
+ </Border>
+</UserControl>

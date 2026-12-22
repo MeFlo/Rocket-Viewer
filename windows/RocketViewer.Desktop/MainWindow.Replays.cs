@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Windows.Documents;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,6 +34,7 @@ public partial class MainWindow
             if (result.Changed && !_simulation)
             {
                 RefreshReplayStatistics();
+                RefreshInsights(force:true);
                 if (AnalysisTab.IsSelected) Reports.Open();
             }
         }
@@ -159,19 +161,33 @@ public partial class MainWindow
                 lines.Add($"{p.Name}   ·   {p.Score} Pkt.   ·   {p.Goals} Tore   ·   {p.Assists} Vorlagen   ·   {p.Saves} Paraden   ·   {p.Shots} Schüsse");
             lines.Add("");
         }
-        if (r.Goals.Length > 0) lines.Add("Torfolge");
+        if (r.Goals.Length > 0) lines.Add("Torfolge · Wiedergabe ab 5 Sekunden vor dem Tor");
+        ReplayDetails.Text = string.Join(Environment.NewLine, lines);
         foreach (var goal in r.Goals)
         {
             var time = r.Fps >= 1 && goal.Frame >= 0 ? TimeSpan.FromSeconds(goal.Frame / r.Fps).ToString(@"mm\:ss") : $"Frame {goal.Frame}";
-            lines.Add($"{time}   ·   {(goal.Team == 0 ? "Blau" : "Orange")}   ·   {goal.Player}");
+            var goalText = new Run($"{time}   ·   {(goal.Team == 0 ? "Blau" : "Orange")}   ·   {goal.Player}");
+            ReplayDetails.Inlines.Add(new LineBreak());
+            if (r.Fps is >= 1 and <= 1000 && goal.Frame >= 0)
+            {
+                var link = new Hyperlink(goalText);
+                link.SetResourceReference(Hyperlink.ForegroundProperty, "Accent");
+                link.Click += async (_, _) => await LoadReplay(r, Math.Max(0, goal.Frame - (int)Math.Round(5 * r.Fps)));
+                ReplayDetails.Inlines.Add(link);
+            }
+            else ReplayDetails.Inlines.Add(goalText);
         }
-        lines.Add($"\n{r.Path}");
-        ReplayDetails.Text = string.Join(Environment.NewLine, lines);
+        ReplayDetails.Inlines.Add(new Run($"\n\n{r.Path}"));
     }
 
     private async void PlayReplay(object sender, RoutedEventArgs e)
     {
-        if (ReplayList.SelectedItem is not Replay replay || _playing) return;
+        if (ReplayList.SelectedItem is Replay replay) await LoadReplay(replay, null);
+    }
+
+    private async Task LoadReplay(Replay replay, int? startFrame)
+    {
+        if (_playing) return;
         if (!File.Exists(replay.Path))
         {
             PlaybackStatus.Text = "Originaldatei fehlt. Bitte am neuen Speicherort erneut importieren.";
@@ -185,8 +201,8 @@ public partial class MainWindow
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             PlaybackStatus.Text = $"Warte auf Rocket League · {Path.GetFileName(replay.Path)}";
             var loaded = _client?.Playback is { } active
-                ? await active.Load(replay.Path, timeout.Token)
-                : await ReplayPlayback.ConnectAndLoad(_settings.GamePort, replay.Path, timeout.Token);
+                ? await active.Load(replay.Path, timeout.Token, startFrame)
+                : await ReplayPlayback.ConnectAndLoad(_settings.GamePort, replay.Path, timeout.Token, startFrame);
             PlaybackStatus.Text = "Replay geladen · " + (loaded.Length == 0 ? Path.GetFileName(replay.Path) : loaded);
         }
         catch (TimeoutException)

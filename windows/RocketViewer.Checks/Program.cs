@@ -26,6 +26,25 @@ static void Require(bool expected, string message)
         ReplayStatistics.Merge([replay], config, new(), [], [], [], "7") == 0, "Serverabgleich oder Zeitraum");
 }
 
+if (args is ["--frames", var frameDirectory])
+{
+    int total=0, shots=0, commits=0;
+    foreach(var file in Directory.EnumerateFiles(frameDirectory, "*.replay"))
+    {
+        var frames=ReplayFrames.Read(Replay.Read(file),default);
+        var stats=new PitchAnalysis(frames,frames.First(f=>f.Cars.Length>0).Cars[0].Name);
+        Require(stats.Seconds>0 && stats.Heat.Count>0 && stats.FuelTime>0, "Fehlende Replay-Daten");
+        Require(stats.Last<=stats.Supported && stats.UncoveredThreat<=stats.Threat &&
+            stats.AerialContacts<=stats.Aerials && stats.Control<=stats.TouchTime, "Ungültige Replay-Zähler");
+        total++;
+        shots+=stats.Shots.Count;
+        commits+=stats.DoubleCommits.Count;
+    }
+    Require(total>0,"Keine Replay-Dateien");
+    Console.WriteLine($"{total} Replays mit Bewegungsdaten · erster Spieler je Replay · {shots} Schüsse · {commits} mögliche Doppelcommits");
+    return;
+}
+
 if (args is ["--replays", var replayDirectory, ..])
 {
     var library = new List<Replay>();
@@ -53,10 +72,30 @@ if (args is ["--replays", var replayDirectory, ..])
         var result = await ReplaySync.Run(library.ToArray(), local, new());
         Console.WriteLine(result.Status);
         Require(!(await ReplaySync.Run(library.ToArray(), local, new())).Changed, "Unveränderte Replays erneut übertragen");
+        var oldCopy=library[0] with { Modified=0, Map="OldMap_P", Path="copy.replay" };
+        Require(!(await ReplaySync.Run([oldCopy,..library],local,new())).Changed,"Ältere Kopie ersetzte die aktuelle Replay-Version.");
     }
     return;
 }
 
+CoachingChecks.Run();
+ApiStatsChecks.Run();
+ChanceChecks.Run();
+if (args is ["--api-fixture"])
+{
+    var rows=JsonNode.Parse(Console.In.ReadToEnd())!["matches"]!.AsArray();
+    var live=rows.OfType<JsonObject>().Where(LiveHistory.Eligible).ToArray();
+    var model=new ChanceModel(live);
+    Console.WriteLine($"{live.Length} Aufnahmen, {model.Count} Schüsse");
+    foreach(var slot in Settings.Slots)
+    {
+        var stats=ApiStatistics.Read(live,slot);
+        Console.WriteLine($"{slot}: {stats.Matches} Spiele, {stats.HitEvents} Kontakte, {model.For(slot,false).Rated} xG, {model.For(slot,true).Rated} Paraden bewertet");
+    }
+    return;
+}
+DuoChecks.Run();
+var seekReceived = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -73,6 +112,13 @@ server.MapGet("/", async (HttpContext http) =>
     await Task.Delay(100);
     var reply = JsonSerializer.SerializeToUtf8Bytes(new { Event = "ReplayCreated", Data = new { FileName = file } });
     await ws.SendAsync(reply.AsMemory(), WebSocketMessageType.Text, true, http.RequestAborted);
+    if (file == "Match 42")
+    {
+        var seekMessage = await ws.ReceiveAsync(bytes.AsMemory(), http.RequestAborted);
+        var seek = JsonNode.Parse(bytes.AsSpan(0, seekMessage.Count))!;
+        Require(seek["Command"]!.ToString() == "SeekReplay", "Falscher Sprungbefehl");
+        seekReceived.SetResult(seek["Data"]!["Frame"]!.GetValue<int>());
+    }
     await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, http.RequestAborted);
 });
 var data = new ConcurrentDictionary<string, JsonNode>();
@@ -328,6 +374,10 @@ Require(timer.ShouldHide(match, "CountdownBegin", goalTime.AddSeconds(3), null, 
 originalGoal["Scorer"] = new JsonObject { ["TeamNum"] = 0, ["PlayerSlot"] = "spieler1" };
 var blueShot = new ShotOrigin(match, goalTime, .75, .25, 0, "spieler1");
 var orangeShot = blueShot with { X = .25, Y = .75, Team = 1 };
+var straight = blueShot with { X = .5, Y = .5 };
+Require(straight.DistanceMetres == 51.2 && straight.AngleDegrees == 0 &&
+        Math.Abs(blueShot.DistanceMetres-orangeShot.DistanceMetres)<.001 &&
+        Math.Abs(blueShot.AngleDegrees-38.66)<.01, "Schussdistanz oder Schusswinkel falsch");
 Require(blueShot.TowardsRight == (.75, .25) && orangeShot.TowardsRight == blueShot.TowardsRight,
     "Gleichartige Angriffe beider Teams müssen auf demselben Punkt liegen.");
 Require(GoalHeatmapData.ConfirmedGoals([new(goalTime, originalGoal), new(goalTime.AddSeconds(9), replayGoal)])
@@ -363,7 +413,8 @@ using (var playbackTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10
 {
     var port = new Uri(settings.Server).Port;
     var native = Path.Combine(ReplayPlayback.Demos, "Match 42.replay");
-    Require(await ReplayPlayback.ConnectAndLoad(port, native, playbackTimeout.Token) == "Match 42", "Replay-Dateiname");
+    Require(await ReplayPlayback.ConnectAndLoad(port, native, playbackTimeout.Token, 150) == "Match 42", "Replay-Dateiname");
+    Require(await seekReceived.Task.WaitAsync(playbackTimeout.Token) == 150, "Replay-Sprung");
     var imported = Path.GetFullPath("Test ä.replay");
     Require(await ReplayPlayback.ConnectAndLoad(port, imported, playbackTimeout.Token) == imported.Replace('\\','/'), "Replay-Pfad");
 }

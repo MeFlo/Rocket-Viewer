@@ -21,6 +21,7 @@
                 <TextBlock x:Name="HomePlayers" Text="Spielerslots werden geladen." TextWrapping="Wrap" Margin="0,12,0,0"/>
               </StackPanel>
             </Border>
+            <local:ActivityCalendar x:Name="CalendarPanel"/>
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="Letztes gespeichertes Match" FontSize="21" FontWeight="SemiBold"/>
@@ -258,15 +259,72 @@
         </Viewbox>
         </Grid>
       </TabItem>
+      <TabItem x:Name="CoachTab" Header="Coaching"><local:CoachingPanel x:Name="Coach"/></TabItem>
       <TabItem x:Name="StatisticsTab" Header="Statistik">
-        <local:StatisticsPanel x:Name="Analytics"/>
+        <TabControl Background="{DynamicResource Background}" BorderThickness="0" Padding="0,10,0,0">
+          <TabItem Header="Gesamt &amp; Fahrzeuge"><local:StatisticsPanel x:Name="Analytics"/></TabItem>
+          <TabItem Header="Spielphasen &amp; Chancen">
+            <DockPanel>
+              <WrapPanel DockPanel.Dock="Top">
+                <ComboBox x:Name="PhasePeriod" SelectedIndex="0" MinWidth="155" Margin="0,0,8,8"
+                          SelectionChanged="PhaseChanged" AutomationProperties.Name="Zeitraum für Spielphasen">
+                  <ComboBoxItem Content="Gesamter Zeitraum"/><ComboBoxItem Content="Letzte 90 Tage"/>
+                  <ComboBoxItem Content="Letzte 30 Tage"/><ComboBoxItem Content="Letzte 7 Tage"/>
+                </ComboBox>
+                <ComboBox x:Name="PhaseType" SelectedIndex="0" MinWidth="130" Margin="0,0,8,8"
+                          SelectionChanged="PhaseChanged" AutomationProperties.Name="Spielkategorie">
+                  <ComboBoxItem Content="Alle Kategorien"/><ComboBoxItem Content="Ranked"/>
+                  <ComboBoxItem Content="Casual"/><ComboBoxItem Content="Turnier"/>
+                </ComboBox>
+                <Button Content="Aktualisieren" Click="ReloadInsights"/>
+              </WrapPanel>
+              <TextBlock DockPanel.Dock="Top" x:Name="PhaseStatus" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <local:ApiStatsPanel x:Name="ApiStats"/>
+                  <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                      <TextBlock FontWeight="SemiBold" FontSize="20" Text="Chancenqualität und erwartete Paraden" TextWrapping="Wrap"/>
+                      <TextBlock Name="ChanceSummary" Margin="0,6,0,12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,8,0">
+                          <TextBlock Name="ChanceName1" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          <TextBlock Name="ChanceFirst" LineHeight="24" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Name="ChanceName2" Foreground="{DynamicResource SecondaryAccent}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          <TextBlock Name="ChanceSecond" LineHeight="24" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </Grid>
+                      <Expander Header="Wie entstehen die Schätzungen?" Foreground="{DynamicResource Foreground}" Margin="0,12,0,0">
+                        <TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,0"
+                          Text="Das Modell verknüpft einen gewerteten Schuss mit dem letzten eindeutigen Kontakt desselben Spielers innerhalb von drei Sekunden. Es vergleicht Entfernung zur Tormitte (unter 20 m, 20 bis 40 m, ab 40 m) und Winkel (bis 30° oder darüber) mit mindestens 20 ähnlichen Abschlüssen aus anderen Spielen der Auswahl. xG summiert deren Torquoten. Für erwartete Teamparaden zählt nur das Verhältnis von Paraden zu Toren plus Paraden bei gegnerischen Schüssen. Gewertet werden zugehörige Meldungen bis sechs Sekunden nach dem Schuss. Fehlende Zuordnungen und kleine Stichproben bleiben offen. Verteidigerpositionen und Boostverbrauch sind in der Spieler-API nicht verfügbar."/>
+                      </Expander>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </TabItem>
+        </TabControl>
       </TabItem>
       <TabItem x:Name="AnalysisTab" Header="Analyse &amp; Historie"><local:AnalysisPanel x:Name="Reports"/></TabItem>
-      <TabItem Header="Replays">
+      <TabItem x:Name="PerformanceTab" Header="Spielstil &amp; Duo">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top">
+            <Button Content="Aktualisieren" Click="ReloadInsights"/>
+            <TextBlock Name="InsightStatus" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          </DockPanel>
+          <local:PerformancePanel x:Name="Performance"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="ReplaysTab" Header="Replays">
         <DockPanel>
           <WrapPanel DockPanel.Dock="Top">
             <Button Content="Replays importieren…" Click="ImportReplays"/>
             <Button x:Name="PlayButton" Content="In Rocket League abspielen" Click="PlayReplay" IsEnabled="False"/>
+            <Button Content="2D-Analyse öffnen" Click="OpenReplayLab"/>
           </WrapPanel>
           <TextBlock DockPanel.Dock="Top" Name="ReplayStatus" Margin="0,10" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
           <TextBlock Name="ReplayServer" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"/>
@@ -289,6 +347,15 @@
               </ScrollViewer>
             </Border>
           </Grid>
+        </DockPanel>
+      </TabItem>
+      <TabItem Name="ReplayLabTab" Header="2D-Analyse">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Top">
+            <Button Content="Replay auswählen" Click="ChooseReplay"/>
+            <Button Content="Auswahl laden" Click="OpenReplayLab"/>
+          </WrapPanel>
+          <local:ReplayLab x:Name="Lab"/>
         </DockPanel>
       </TabItem>
       <TabItem x:Name="SettingsTab" Header="Einstellungen">

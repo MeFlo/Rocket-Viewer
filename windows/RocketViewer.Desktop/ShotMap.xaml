@@ -7,8 +7,13 @@
      <ComboBoxItem Content="Alle Tore"/><ComboBoxItem Content="Eigene Tore"/>
      <ComboBoxItem Content="Tore des Teams"/><ComboBoxItem Content="Gegentore"/>
     </ComboBox>
+    <ComboBox Name="Mode" Margin="8,0,0,0" Width="190" SelectionChanged="Changed" SelectedIndex="0" AutomationProperties.Name="Farbskala">
+     <ComboBoxItem Content="Häufigkeit"/><ComboBoxItem Content="Geschwindigkeit"/>
+    </ComboBox>
    </WrapPanel>
    <TextBlock x:Name="Coverage" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,4,0,10"/>
+   <TextBlock Name="Metrics" Margin="0,0,0,10" TextWrapping="Wrap"/>
+   <TextBlock Name="Legend" Visibility="Collapsed" Margin="0,0,0,8" TextWrapping="Wrap" Text="Ø Torgeschwindigkeit in der Umgebung · Blau 0 · Türkis 60 · Rot 120+ km/h"/>
    <Grid>
     <Grid.ColumnDefinitions>
      <ColumnDefinition Width="*"/>
@@ -34,7 +39,7 @@
      <Canvas x:Name="Markers" Width="400" Height="320" Canvas.Left="35" Canvas.Top="1"/>
     </Canvas>
    </Viewbox>
-   <TextBlock Text="Blaues Tor links · Oranges Tor rechts · Helle Flächen zeigen häufige Schussorte." Foreground="{DynamicResource Muted}" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+   <TextBlock Text="Blaues Tor links · Oranges Tor rechts" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,10,0,0"/>
     </StackPanel>
     <StackPanel x:Name="CombinedPanel" Grid.Column="1" Margin="10,0" Visibility="Collapsed">
      <Viewbox MaxHeight="322" Stretch="Uniform">
@@ -64,7 +69,7 @@
        <TextBlock x:Name="FrontCount" Canvas.Top="262" Width="470" TextAlignment="Center" FontSize="21"/>
       </Canvas>
      </Viewbox>
-     <TextBlock Text="Blick ins Tor · Helle Stellen zeigen häufige Treffer" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" Foreground="{DynamicResource Muted}"/>
+     <TextBlock Text="Blick vom Spielfeld ins Tor" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" Foreground="{DynamicResource Muted}"/>
     </StackPanel>
    </Grid>
   </StackPanel>

@@ -87,11 +87,17 @@ public partial class AnalysisPanel : UserControl
         generation++; settings=current; simulation=sim;matches.Clear();sessions=[];next=null;
         Pinned.Text=""; focused=focusSession=null; Reset(); Options(); Apply();Status.Text="Aktualisieren, um Daten zu laden.";
     }
-    internal async void Open(string? match=null,string? session=null){
+    internal async void Open(string? match=null,string? session=null,string? player=null){
         focused=match; focusSession=session;
         if(match!=null||session!=null){Reset();Pinned.Text="";}
         int id=++generation;
-        if(match!=null||session!=null)await Task.Delay(1800);
+        if(player!=null)
+        {
+            changing=true;
+            inputs[0].SelectedIndex=player=="spieler2"?2:1;
+            changing=false;
+        }
+        if(player==null && (match!=null||session!=null))await Task.Delay(1800);
         if(id==generation)await Fetch(false,false);
     }
     async void Reload(object s,RoutedEventArgs e)=>await Fetch(false,false);
@@ -113,8 +119,9 @@ public partial class AnalysisPanel : UserControl
                 if(generation!=request)return;
                 if(offset==0)history=page.sessions;
                 list.AddRange(page.matches);
+                if(page.next.HasValue && page.next<=offset)throw new JsonException();
                 offset=page.next;
-                if(!all)break;
+                if(!all && (focused==null || list.Any(m=>m.id==focused)))break;
             }
             next=offset; sessions=history;
             matches.Clear(); matches.AddRange(list.DistinctBy(m=>(m.player,m.id)));
@@ -248,7 +255,7 @@ public partial class AnalysisPanel : UserControl
         Overview.Text=string.Join("\n",summaries);
         if(focused!=null){
             var item=byRow.Where(x=>x.Value.id==focused).OrderByDescending(x=>x.Value.player==settings.Player).FirstOrDefault().Key;
-            if(item!=null){Table.SelectedItem=item;Timeline.IsExpanded=true;focused=null;}
+            if(item!=null){Table.SelectedItem=item;Table.ScrollIntoView(item);Timeline.IsExpanded=true;focused=null;}
         }
         Draw();
     }
@@ -289,7 +296,7 @@ public partial class AnalysisPanel : UserControl
             .OrderBy(e=>e.at).Select(e=>new CaptureRecord(new DateTimeOffset(e.at).ToString("O"),"",e.@event,e.data,m.id))));
         var impacts = sources.SelectMany(m => GoalHeatmapData.ConfirmedGoals(m.events
             .Where(e => e.@event == "GoalScored").Select(e => new GoalSample(new DateTimeOffset(e.at), e.data)))
-            .Select(hit => new ShotOrigin(m.id, hit.At, hit.X, hit.Y, hit.BlueGoal ? 1 : 0, hit.Slot)));
+            .Select(hit => new ShotOrigin(m.id, hit.At, hit.X, hit.Y, hit.BlueGoal ? 1 : 0, hit.Slot, hit.Speed)));
         FieldShots.Update(points,teams,slot,settings.NameFor(slot),impacts);
     }
 

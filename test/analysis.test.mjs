@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import {project,timeline,report} from '../src/analysis.mjs';
 
 const at=n=>new Date(1700000000000+n*1000).toISOString();
+test('Spieluhr folgt Ereignissen über Paketgrenzen und bleibt bei Lücken unbekannt',()=>{
+  const record=(n,event,data={})=>({matchGuid:'id',sessionId:'a',at:at(n),event,data});
+  const first=project([record(0,'UpdateState',{Game:{TimeSeconds:298,bOvertime:false,bReplay:false}})]).id;
+  const second=project([record(.1,'BallHit'),record(.2,'GoalReplayStart'),record(.3,'BallHit'),
+    record(.5,'ClockUpdatedSeconds',{TimeSeconds:1,bOvertime:true}), record(.6,'RoundStarted'), record(.7,'BallHit')]).id;
+  const last=project([record(7,'BallHit')]).id;
+  const hits=timeline([...second,...last,...first],'spieler1').events.filter(e=>e.event==='BallHit');
+  assert.deepEqual(hits.map(e=>[e.clock,e.overtime,e.replay]),[
+    [298,false,false],[298,false,true],[1,true,false],[undefined,undefined,undefined]]);
+});
 const records=(sessionId='a',start=0)=>[
   [start,'RoundStarted'],[1,'UpdateState'],[2,'GoalScored'],[3,'GoalReplayStart'],
   [4,'RoundStarted'],[5,'MatchEnded']

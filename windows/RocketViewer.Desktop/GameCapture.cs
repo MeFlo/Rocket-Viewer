@@ -329,7 +329,7 @@ internal sealed class GameCapture(Settings settings)
         return value is double number && number >= int.MinValue && number <= int.MaxValue &&
             number == Math.Truncate(number) ? (int)number : null;
     }
-    private static double? Number(JsonObject? obj, string key)
+    internal static double? Number(JsonObject? obj, string key)
     {
         if (obj?[key] is not JsonValue data || data.GetValueKind() != JsonValueKind.Number) return null;
         if (data.TryGetValue<double>(out double floating) && double.IsFinite(floating)) return floating;

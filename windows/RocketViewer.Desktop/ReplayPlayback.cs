@@ -20,7 +20,7 @@ internal sealed class ReplayPlayback(ClientWebSocket socket)
     internal static readonly string Demos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "My Games", "Rocket League", "TAGame", "Demos");
 
-    internal async Task<string> Load(string path, CancellationToken token)
+    internal async Task<string> Load(string path, CancellationToken token, int? startFrame = null)
     {
         var confirmation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (Interlocked.CompareExchange(ref _pending, confirmation, null) != null)
@@ -32,19 +32,29 @@ internal sealed class ReplayPlayback(ClientWebSocket socket)
                 var message = JsonSerializer.SerializeToUtf8Bytes(new { Command = "LoadReplay", Data = data });
                 await socket.SendAsync(message.AsMemory(), WebSocketMessageType.Text, true, token);
             }
+            async Task<string> Confirm(int seconds)
+            {
+                var loaded = await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(seconds), token);
+                if (startFrame is int frame)
+                {
+                    var seek = JsonSerializer.SerializeToUtf8Bytes(new { Command = "SeekReplay", Data = new { Frame = frame } });
+                    await socket.SendAsync(seek.AsMemory(), WebSocketMessageType.Text, true, token);
+                }
+                return loaded;
+            }
             if (string.Equals(Path.GetDirectoryName(path), Demos, StringComparison.OrdinalIgnoreCase))
             {
                 await Send(new { FileName = Path.GetFileNameWithoutExtension(path) });
-                try { return await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(5), token); }
+                try { return await Confirm(5); }
                 catch (TimeoutException) { /* Older clients may require the full path. */ }
             }
             await Send(new { Path = Path.GetFullPath(path).Replace('\\', '/') });
-            return await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            return await Confirm(10);
         }
         finally { Interlocked.Exchange(ref _pending, null); }
     }
 
-    internal static async Task<string> ConnectAndLoad(int port, string path, CancellationToken token)
+    internal static async Task<string> ConnectAndLoad(int port, string path, CancellationToken token, int? startFrame = null)
     {
         using var connection = new ClientWebSocket();
         await connection.ConnectAsync(new Uri($"ws://127.0.0.1:{port}"), token);
@@ -59,9 +69,15 @@ internal sealed class ReplayPlayback(ClientWebSocket socket)
             }
             finally { playback.Disconnected(); }
         }
-        var result = playback.Load(path, token);
+        var result = playback.Load(path, token, startFrame);
         var listener = Listen();
-        try { return await result; }
+        try
+        {
+            var name = await result;
+            if (connection.State == WebSocketState.Open)
+                await connection.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, token);
+            return name;
+        }
         finally
         {
             reading.Cancel();

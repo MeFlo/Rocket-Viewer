@@ -49,11 +49,14 @@ internal static class ReplaySync
         response.EnsureSuccessStatusCode();
         var manifest = JsonNode.Parse(await response.Content.ReadAsStringAsync())?["replays"] as JsonArray ?? throw new JsonException();
         var revisions = manifest.ToDictionary(r => r!["id"]!.ToString(), r => r!["revision"]!.ToString());
-        int synced = 0, missing = 0, changed = 0;
-        foreach (var replay in library)
+        int synced = 0, missing = 0, changed = 0, invalid = 0;
+        var seen=new HashSet<string>(StringComparer.Ordinal);
+        // Different local copies can have different revisions but share one server key.
+        foreach (var replay in library.OrderByDescending(r=>r.Modified).ThenBy(r=>r.Path,StringComparer.OrdinalIgnoreCase))
         {
-            if (Packet(replay, settings, aliases) is not { } packet) continue;
+            if (Packet(replay, settings, aliases) is not { } packet) { invalid++; continue; }
             string id = packet["id"]!.ToString(), revision = packet["revision"]!.ToString();
+            if(!seen.Add(id))continue;
             if (!packet["players"]!.AsArray().Any(p => p!["PlayerSlot"] != null)) missing++;
             if (revisions.GetValueOrDefault(id) != revision)
             {
@@ -75,6 +78,6 @@ internal static class ReplaySync
             }
             synced++;
         }
-        return ($"Server · {synced}/{library.Length} synchronisiert · {missing} ohne Spielerzuordnung", changed > 0);
+        return ($"Server · {synced}/{seen.Count+invalid} Spiele synchronisiert · {missing} ohne Spielerzuordnung", changed > 0);
     }
 }

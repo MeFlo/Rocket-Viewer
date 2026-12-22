@@ -45,6 +45,9 @@ public partial class MainWindow : Window
     public MainWindow(bool background)
     {
         InitializeComponent();
+        Coach.RefreshRequested += () => RefreshInsights(force:true);
+        CalendarPanel.RefreshRequested += () => RefreshInsights(force:true);
+        Coach.ReviewRequested += (id,slot) => { Select(AnalysisTab); Reports.Open(match:id,player:slot); };
         Loaded += StartReplayImport;
         _goalTimer.Tick += (_, _) => HideGoalNotice();
         _feedTimer.Tick += (_, _) => FlushCounters();
@@ -90,6 +93,7 @@ public partial class MainWindow : Window
     {
         if (_shutdown) return;
         _shutdown = true;
+        _insightRequest?.Cancel();
         await StopClient();
         _tray.Dispose();
         _trayIcon.Dispose();
@@ -344,6 +348,7 @@ public partial class MainWindow : Window
                 return;
             }
             Reports.Configure(_settings,simulation);
+            RefreshInsights(force:true);
             RefreshPlayerNames();
             _ownMatch.Reset();
             _serverOwn = null;
@@ -373,7 +378,7 @@ public partial class MainWindow : Window
             client.Performance+=rows=>Dispatcher.BeginInvoke(()=>{if(_client==client)_performance=rows;});
             client.Status += status => Dispatcher.BeginInvoke(() => { if (_client == client) DrawStatus(status); });
             client.Live += data => Dispatcher.BeginInvoke(() => { if (_client == client) DrawRemote(data); });
-            client.Matches += matches => Dispatcher.BeginInvoke(() => { if (_client == client) { _recent = matches; ApplyHistory(); } });
+            client.Matches += matches => Dispatcher.BeginInvoke(() => { if (_client == client) { _recent = matches; ApplyHistory(); CheckHistory(matches); } });
             _running = Task.Run(() => client.Run(token), token);
         }
         finally { _switching = false; }
@@ -965,6 +970,8 @@ public partial class MainWindow : Window
 
     private void NavigationChanged(object sender, SelectionChangedEventArgs e)
     {
+        if(e.Source==Views && IsLoaded && (CoachTab.IsSelected || PerformanceTab.IsSelected || HomeTab.IsSelected || StatisticsTab.IsSelected))
+            RefreshInsights();
         if (!_navigationLock && e.Source == Views) { _manualNavigation = true; if(AnalysisTab?.IsSelected==true)Reports.Open(); }
     }
 

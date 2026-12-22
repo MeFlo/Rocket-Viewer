@@ -1,0 +1,23 @@
+<UserControl x:Class="RocketViewer.ActivityCalendar"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Border Style="{StaticResource Card}">
+  <StackPanel>
+   <WrapPanel>
+    <TextBlock Text="Spielaktivität" FontSize="21" FontWeight="SemiBold" Margin="0,0,20,6"/>
+    <ComboBox x:Name="Player" MinWidth="155" Margin="0,0,8,6" SelectionChanged="Changed" AutomationProperties.Name="Spieler im Kalender"/>
+    <ComboBox x:Name="Year" MinWidth="150" Margin="0,0,8,6" SelectionChanged="Changed" AutomationProperties.Name="Kalenderzeitraum"/>
+    <Button Content="Aktualisieren" Click="Reload"/>
+   </WrapPanel>
+   <TextBlock x:Name="Summary" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,8"/>
+   <Viewbox Stretch="Uniform" StretchDirection="Both" HorizontalAlignment="Left" MaxHeight="188">
+    <Canvas x:Name="Plot" Height="155" Width="1050"/>
+   </Viewbox>
+   <WrapPanel Margin="0,8,0,0">
+    <StackPanel x:Name="Legend" Orientation="Horizontal" Margin="0,0,14,4"/>
+    <TextBlock x:Name="Info" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+   </WrapPanel>
+   <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
+  </StackPanel>
+ </Border>
+</UserControl>

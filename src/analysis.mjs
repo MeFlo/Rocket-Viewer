@@ -2,7 +2,7 @@ import { mergeGoals } from './results.mjs';
 import { gunzipSync } from 'node:zlib';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const revision = 3;
+const revision = 4;
 export async function setup(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS analysis_index (
     source text, player text, batch_id uuid, revision int NOT NULL,
@@ -39,6 +39,14 @@ export function project(records) {
       if (data.Players?.some(p => p.bBot === true)) item.bot = true;
       item.firstClock ??= game?.TimeSeconds;
     } else if (event !== 'ClockUpdatedSeconds') item.events.push({at,event,data});
+    // Keep clock changes, not all 120 snapshots per second. Events can cross batch boundaries.
+    const clock = event === 'UpdateState' ? data.Game : event === 'ClockUpdatedSeconds' ? data : null;
+    if (Number.isFinite(clock?.TimeSeconds)) {
+      const last = item.clocks?.at(-1);
+      if (last?.seconds !== clock.TimeSeconds || last.overtime !== clock.bOvertime) {
+        (item.clocks ??= []).push({at, seconds:clock.TimeSeconds, overtime:clock.bOvertime});
+      }
+    }
   }
   return parts;
 }
@@ -69,12 +77,31 @@ export async function rebuild(pool, progress=()=>{}, force=false) {
 
 export function timeline(parts,player) {
   parts.sort((a,b)=>a.start.localeCompare(b.start));
-  const events = parts.flatMap(p=>p.events).sort((a,b)=>a.at.localeCompare(b.at));
+  const events = [];
+  let reading, replay, session;
   let gaps = 0, seconds = 0, active = 0, running = null, previous;
   const intervals = [];
   for (const p of parts) {
     const start = Date.parse(p.start), end = Date.parse(p.end);
     if (previous != null && start-previous > 2000) { gaps++; running = null; }
+    if (session !== p.session || start-previous > 2000) {
+      reading = undefined;
+      replay = undefined;
+      session = p.session;
+    }
+    for (const e of [...(p.clocks??[]),...(p.flags??[]),...p.events].sort((a,b)=>a.at.localeCompare(b.at))) {
+      if (e.seconds != null) { reading=e; continue; }
+      if (e.replay != null) { replay=e.replay; continue; }
+      if (e.event==='GoalReplayEnd' || e.event==='RoundStarted') replay=false;
+      if (e.event==='GoalReplayStart') replay=true;
+      const stamped = {...e};
+      if (replay !== undefined) stamped.replay=replay;
+      if (reading && Date.parse(e.at)-Date.parse(reading.at) <= 2000) {
+        stamped.clock=reading.seconds;
+        if (typeof reading.overtime==='boolean') stamped.overtime=reading.overtime;
+      }
+      events.push(stamped);
+    }
     const from = previous == null || start-previous > 2000 ? start : previous;
     if (end > from) {
       seconds += (end-from)/1000;
@@ -94,6 +121,7 @@ export function timeline(parts,player) {
     }
     if (running && end>t) active += (end-t)/1000;
   }
+  events.sort((a,b)=>a.at.localeCompare(b.at));
   const joins = events.filter(e=>e.event==='PlayerJoined' && e.data.PlayerSlot===player);
   return {start:parts[0]?.start, session:parts[0]?.session, events, gaps, intervals,
     seconds:seconds || null, active:active || null, bot:parts.some(p=>p.bot) || null,
@@ -105,8 +133,12 @@ export async function report(pool,source,offset) {
   const {rows} = await pool.query(`WITH page AS (
     SELECT match_guid,max(latest_at) AS latest FROM viewer_history WHERE source=$1
     GROUP BY match_guid ORDER BY latest DESC,match_guid LIMIT 50 OFFSET $2)
-    SELECT m.*,page.latest FROM page JOIN viewer_history m USING(match_guid)
-    WHERE m.source=$1 ORDER BY latest DESC,match_guid,player`,[source,offset]);
+    SELECT m.*,page.latest, l.personal AS live_stats, l.winner AS live_winner, l.peer_winner AS live_peer_winner,
+      l.ended_at AS live_end, l.peer_end AS live_peer_end, l.state AS live_state, l.peer_state AS live_peer_state
+    FROM page JOIN viewer_history m USING(match_guid)
+    LEFT JOIN resolved_matches l ON l.source=m.source AND l.player=m.player AND l.match_guid=m.match_guid
+      AND m.origin='live+replay'
+    WHERE m.source=$1 ORDER BY page.latest DESC,m.match_guid,m.player`,[source,offset]);
   const ids = [...new Set(rows.map(r=>r.match_guid))];
   const index = new Map();
   if (ids.length) {
@@ -148,7 +180,21 @@ export async function report(pool,source,offset) {
       if(Date.parse(parts[i].start)-Date.parse(parts[i-1].end)>2000)
         info.gapTimes.push([parts[i-1].end,parts[i].start]);
     }
+    const finalState = r.replay_state ?? (r.ended_at ? r.state : r.peer_state);
+    const finalScore = [0,1].map(side => finalState?.Game?.Teams?.find(t => t.TeamNum === side)?.Score);
+    if (r.origin==='live+replay') {
+      const scores = (r.live_end ? r.live_state : r.live_peer_state)?.Game?.Teams;
+      const liveScore = [0,1].map(side=>scores?.find(t=>t.TeamNum===side)?.Score);
+      const side = r.live_stats?.TeamNum;
+      const outcomes = [...new Set([r.live_winner,r.live_peer_winner].filter(w=>w===0 || w===1))];
+      info.liveStats=r.live_stats??null;
+      info.liveScore=liveScore.every(Number.isInteger) ? liveScore : null;
+      info.liveDone=Boolean(r.live_end || r.live_peer_end);
+      info.liveResult=outcomes.length===1 && [0,1].includes(side) ? side===outcomes[0]?'Sieg':'Niederlage':'Offen';
+      info.liveConflict=outcomes.length>1;
+    }
     return {...info,id:r.match_guid,player:r.player,at:info.start??r.latest_at,category:r.match_type,
+      finalScore: finalScore.every(Number.isInteger) ? finalScore : null,
       playlist:r.state?.Game?.PlaylistId,arena:r.state?.Game?.Arena,mode,result,
       done:Boolean(finished||left),aborted:Boolean(left&&!r.ended_at && (!finished || r.left_at<peer?.ended_at)),
       origin:r.origin, replay:r.replay_state, stats:p, conflict:winners.length>1};

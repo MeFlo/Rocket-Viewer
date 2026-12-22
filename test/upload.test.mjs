@@ -217,9 +217,18 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(imported.find(m=>m.id===anonymous.id).player,'unassigned');
   const one = imported.find(m=>m.id===replay.id);
   assert.equal(one.origin,'replay');
+  assert.deepEqual(one.finalScore,[1,0]);
   assert.equal(one.replay.Players[0].Name,undefined);
   assert.equal(one.replay.Replay.goals[0].second,20);
   assert.equal(imported.find(m=>m.id===matchGuid && m.player==='spieler1').origin,'live+replay');
+  const mixed = imported.find(m=>m.id===matchGuid && m.player==='spieler1');
+  assert.equal(mixed.liveStats,null);
+  assert.equal(mixed.stats.Goals,1);
+  assert.equal(mixed.liveDone,true);
+  assert.equal(mixed.liveResult,'Offen');
+  const secondLive = imported.find(m=>m.id===matchGuid && m.player==='spieler2');
+  assert.equal(secondLive.liveStats.Goals,2);
+  assert.equal(secondLive.liveResult,'Sieg');
   const combined = (await synced('statistics?source=real&days=all')).totals.find(p=>p.player==='spieler1');
   assert.equal(combined.replays,2);
   assert.equal(combined.matches,2);

@@ -28,6 +28,24 @@ Unter **Analyse & Historie → Gesamte Historie → Mit Replay** sind auch Spiel
 
 Rocket League mit eingerichteter Stats API starten, im Tab **Replays** einen Eintrag auswählen und **In Rocket League abspielen** anklicken. Die App sendet `LoadReplay` mit dem Dateipfad an den konfigurierten lokalen WebPort.
 
+## Coaching, Spielstil und Kalender
+
+**Coaching** vergleicht 5, 10, 20 oder 50 abgeschlossene Spiele mit den vorherigen Spielen derselben Auswahl. Das erste Trainingsziel richtet sich nach dem Anteil verfehlter Versuche. Über **Beispiel ansehen** oder die Ergebnisleiste öffnet sich die jeweilige Partie. **Ziel starten** verfolgt die nächsten fünf auswertbaren Spiele im gewählten Filter. Ein Ziel pro Spielerslot wird lokal gespeichert, getrennt für echte Spiele und Simulation.
+
+Die **Übersicht** zeigt die letzten zwölf Monate oder ein Kalenderjahr in Ortszeit. Bei beiden Spielern zählt eine gemeinsame Match-ID einmal. Unter **Spielstil & Duo** stehen Radar, Rekorde, Comebacks und der Teamvergleich. Für Comebacks müssen Torfolge und Endstand übereinstimmen. Für Endstände aus Live-Aufnahmen den Server mit der aktualisierten Datei `src/analysis.mjs` neu bauen.
+
+**Analyse & Historie → Schussorte der Tore** zeigt Entfernung und Winkel in der Spielfeldebene bis zur Tormitte. Die Geschwindigkeitsansicht nutzt die gemessene Torgeschwindigkeit. Im Tab **Replays** startet ein Klick auf eine Torzeile die Wiedergabe in Rocket League fünf Sekunden vor dem Treffer, sofern Bildrate und Torframe vorliegen.
+
+**Replays → 2D-Analyse öffnen** liest die Bewegungsdaten der lokalen Originaldatei mit RocketLeagueReplayParser. Spielertausch, Zeitleiste und Sprünge zu Toren, Schüssen und möglichen Doppelcommits funktionieren ohne laufendes Spiel. Die Positionskarte ist auf Angriffe nach rechts ausgerichtet. Die Taktikwerte sind Näherungen für Standardfelder. Die verwendeten Kriterien stehen unter der Karte. Bewegungsdaten werden lokal berechnet. Dateien über 64 MiB oder mit mehr als 120.000 Frames werden von der 2D-Analyse übersprungen.
+
+## Zusätzliche Auswertungen aus Live-Ereignissen
+
+Für die Spieluhr und die Trennung von Live-Werten und Replay-Werten bei kombinierten Aufnahmen muss der Server mit dem aktuellen `src/analysis.mjs` neu gebaut werden. Beim Start aktualisiert der Server seinen Analyseindex im Hintergrund aus den vorhandenen Paketen. Nach Abschluss **Aktualisieren** wählen. Bestehende Aufnahmen bleiben erhalten.
+
+* **Coaching** vergleicht die heutige Form in Ortszeit mit den vorherigen Spielen. Der Tilt-Check vergleicht Siegquoten nach mindestens zwei Niederlagen in derselben Sitzung mit den übrigen entschiedenen Matches. Mehr als 30 Minuten Abstand unterbrechen die Serie. Erst ab fünf Spielen nach Serien und zehn Vergleichsspielen wird ein Rückgang ab 15 Prozentpunkten hervorgehoben. Die Hinweise beschreiben Muster in Ergebnissen. Emotionen und konkrete Spielfehler lassen sich damit nicht feststellen.
+* **Statistik → Spielphasen & Chancen** betrachtet Anstöße, umkämpfte Kontakte, Folgekontakte, Spielfelddrittel, Druckphasen und reguläre Spielminuten. Für frühe und späte Phasen zählt die Spieluhr. Ohne zugehörige Uhrzeit bleibt die Phase unbekannt. Die Chancenanalyse vergleicht Schüsse mit mindestens 20 ähnlichen Situationen aus anderen Spielen derselben Auswahl. Sie schätzt eigene Tore und Teamparaden. Der Vergleich nutzt ausschließlich Live-Ereignisse und verknüpft einen gewerteten Schuss mit dem vorherigen Ballkontakt. Die Stichprobengröße steht neben dem Ergebnis.
+* **Spielstil & Duo** zeigt gemeinsame Kontaktorte, mögliche Passwege, Rückwechsel nach Vorstößen und zwei Trainingsziele. Für jeden Spielzug wird nur eine Aufnahme verwendet. Direkte Kontaktfolgen belegen keine Passabsicht. Die normale Spieler-API liefert weder laufende Fahrzeugpositionen noch den Boostverbrauch. Positionsabhängige Analysen bleiben in der lokalen 2D-Replay-Ansicht.
+
 ## Build und Prüfungen
 
 ```powershell

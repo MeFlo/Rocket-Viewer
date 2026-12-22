@@ -1,0 +1,94 @@
+<UserControl x:Class="RocketViewer.PerformancePanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <UserControl.Resources>
+  <Style x:Key="Title" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Foreground" Value="{DynamicResource Foreground}"/><Setter Property="Margin" Value="0,0,0,9"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Body" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Foreground}"/><Setter Property="LineHeight" Value="25"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+ </UserControl.Resources>
+ <DockPanel>
+  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+   <ComboBox x:Name="Range" Width="180" SelectedIndex="0" SelectionChanged="Changed" AutomationProperties.Name="Zeitraum">
+    <ComboBoxItem Content="Gesamter Zeitraum"/><ComboBoxItem Content="Letzte 90 Tage"/>
+    <ComboBoxItem Content="Letzte 30 Tage"/><ComboBoxItem Content="Letzte 7 Tage"/>
+   </ComboBox>
+   <TextBlock Name="Scope" Margin="15,4" Style="{StaticResource Body}"/>
+  </WrapPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Border Style="{StaticResource Card}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource Title}" Text="Spielstil pro Match"/>
+       <Viewbox MaxHeight="298"><Canvas Name="Radar" Height="295" Width="415"/></Viewbox>
+       <WrapPanel>
+        <TextBlock Name="FirstLabel" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,2,18,2"/>
+        <TextBlock Name="SecondLabel" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccent}" Margin="0,2"/>
+       </WrapPanel>
+       <TextBlock Name="Values" Style="{StaticResource Body}" Margin="0,9,0,5"/>
+       <TextBlock Text="Die Linien zeigen Durchschnittswerte. Der äußere Ring entspricht dem höchsten Einzelspielwert beider Spieler im Zeitraum. Fehlende Messwerte lassen die Achse offen." TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+      </StackPanel>
+     </Border>
+     <Border Grid.Column="1" Style="{StaticResource Card}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource Title}" Text="Zusammenspiel"/>
+       <TextBlock Name="Team" Style="{StaticResource Body}"/>
+       <StackPanel Name="Bars" Margin="0,10"/>
+       <TextBlock Name="Passes" Style="{StaticResource Body}"/>
+       <TextBlock Text="Anteile beziehen sich auf das Duo. Pro Wert zählen nur Spiele mit Daten für beide Spieler. Vorlagen zählen nur bei bestätigter Zuordnung beider Spieler." Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,7"/>
+      </StackPanel>
+     </Border>
+    </Grid>
+    <Border Style="{StaticResource Card}">
+     <StackPanel>
+      <TextBlock Text="Ballkontakte und mögliche Passwege" Style="{StaticResource Title}"/>
+      <TextBlock Name="ContactScope" Style="{StaticResource Body}" Margin="0,0,0,10"/>
+      <UniformGrid Columns="2">
+       <StackPanel Margin="0,0,8,0">
+        <TextBlock Text="Gemeinsame Kontakte" FontWeight="SemiBold" Margin="0,0,0,5"/>
+        <Viewbox MaxHeight="275"><Canvas Name="ContactMap" Width="400" Height="320" Background="#122736"/></Viewbox>
+        <TextBlock Text="Hellere Felder zeigen häufigere Ballkontakte." Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,7"/>
+       </StackPanel>
+       <StackPanel Margin="8,0,0,0">
+        <TextBlock Text="Direkte Kontaktfolgen" FontWeight="SemiBold" Margin="0,0,0,5"/>
+        <Viewbox MaxHeight="275"><Canvas Name="PassMap" Width="400" Height="320" Background="#122736" ClipToBounds="True"/></Viewbox>
+        <TextBlock Name="PassLegend" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,7"/>
+       </StackPanel>
+      </UniformGrid>
+      <TextBlock Name="Sequences" Style="{StaticResource Body}" Margin="0,6"/>
+      <TextBlock Text="Zwei direkt aufeinanderfolgende Ballkontakte verschiedener Duo-Spieler innerhalb von drei Sekunden bilden eine Verbindung. Die Linie verbindet Kontaktorte. Sie belegt weder Passabsicht noch die Flugbahn des Balls." TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+      <TextBlock Text="Absicherung nach Vorstößen" Style="{StaticResource Title}" Margin="0,16,0,4"/>
+      <TextBlock Name="Returns" Style="{StaticResource Body}"/>
+      <TextBlock Text="Gezählt werden drei aufeinanderfolgende Kontakte in höchstens fünf Sekunden. Nach eurem Kontakt in der Angriffshälfte berührt der Gegner den Ball. Wer hat danach den nächsten Kontakt in eurer Hälfte? Spielerpositionen sind aus diesen Kontakten nicht ableitbar." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,5"/>
+      <TextBlock Text="Trainingsziele für das Duo" Style="{StaticResource Title}" Margin="0,16,0,4"/>
+      <TextBlock Name="Training" Style="{StaticResource Body}"/>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource Card}">
+     <StackPanel>
+      <TextBlock Text="Persönliche Rekorde und Comebacks" Style="{StaticResource Title}"/>
+      <UniformGrid Columns="2">
+       <TextBlock Name="FirstRecords" Style="{StaticResource Body}" Margin="0,0,14,0"/>
+       <TextBlock Name="SecondRecords" Style="{StaticResource Body}"/>
+      </UniformGrid>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource Card}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource Title}" Text="Teamrekorde und Entwicklung"/>
+      <TextBlock Name="History" Style="{StaticResource Body}"/>
+      <TextBlock Style="{StaticResource Title}" Text="Fahrzeugkombinationen" Margin="0,16,0,6"/>
+      <TextBlock Name="Cars" Style="{StaticResource Body}"/>
+     </StackPanel>
+    </Border>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</UserControl>
