@@ -180,10 +180,11 @@ export async function report(pool,source,offset) {
       if(Date.parse(parts[i].start)-Date.parse(parts[i-1].end)>2000)
         info.gapTimes.push([parts[i-1].end,parts[i].start]);
     }
-    const finalState = r.replay_state ?? (r.ended_at ? r.state : r.peer_state);
+    const finalState = r.replay_state ?? (r.ended_at && (r.winner != null || r.peer_winner == null) ? r.state : r.peer_state);
     const finalScore = [0,1].map(side => finalState?.Game?.Teams?.find(t => t.TeamNum === side)?.Score);
     if (r.origin==='live+replay') {
-      const scores = (r.live_end ? r.live_state : r.live_peer_state)?.Game?.Teams;
+      const scores = (r.live_end && (r.live_winner != null || r.live_peer_winner == null)
+        ? r.live_state : r.live_peer_state)?.Game?.Teams;
       const liveScore = [0,1].map(side=>scores?.find(t=>t.TeamNum===side)?.Score);
       const side = r.live_stats?.TeamNum;
       const outcomes = [...new Set([r.live_winner,r.live_peer_winner].filter(w=>w===0 || w===1))];

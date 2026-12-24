@@ -40,6 +40,16 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
     ...(body && { method: 'POST', body: gzipSync(JSON.stringify(body)) }),
   });
 
+  const music = '/api/now-playing';
+  const track = {title:'Testtitel',artist:'Testgruppe'};
+  assert.equal((await request(music, 'invalid')).status,401);
+  assert.equal((await request(music,tokens.spieler1,{version:1,track:{title:'',artist:''}})).status,422);
+  assert.equal((await request(music,tokens.spieler1,{version:1,track:{...track,cover:'local'},player:'spieler2'})).status,200);
+  assert.deepEqual(await (await request(music,tokens.spieler1)).json(),{track:null});
+  assert.deepEqual(await (await request(music,tokens.spieler2)).json(),{track});
+  assert.equal((await request(music,tokens.spieler1,{version:1,track:null})).status,200);
+  assert.deepEqual(await (await request(music,tokens.spieler2)).json(),{track:null});
+
   const matchGuid = randomUUID();
   const sessionId = randomUUID();
   const at = new Date().toISOString();
@@ -233,4 +243,42 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(combined.replays,2);
   assert.equal(combined.matches,2);
   assert.equal((await synced('analysis?source=simulation')).matches.some(m=>m.origin==='replay'),false);
+
+  // Only one PC recorded the end. The other player's upload may arrive much later.
+  const pairId=randomUUID();
+  const sendPair=async(slot,events)=>{
+    const records=events.map(([event,data],i)=>({event,data,at:new Date(Date.parse(fresh)+i*100).toISOString(),
+      sessionId,matchGuid:pairId,matchType:'casual'}));
+    assert.equal((await request('/api/batches',tokens[slot],{
+      version:1,id:randomUUID(),source:'simulation',records
+    })).status,200);
+  };
+  const pairRows=async()=> (await read('analysis')).matches.filter(m=>m.id===pairId);
+  const earlyPlayer={PlayerSlot:'spieler1',TeamNum:1,Goals:2};
+  const recorder={PlayerSlot:'spieler2',TeamNum:1,Goals:1};
+  await sendPair('spieler2',[
+    ['UpdateState',{Players:[earlyPlayer,recorder]}],
+    ['UpdateState',{Players:[recorder],Game:{Teams:[{TeamNum:0,Score:5},{TeamNum:1,Score:3}]}}]
+  ]);
+  assert.equal((await pairRows()).length,1);
+  await sendPair('spieler2',[['MatchEnded',{WinnerTeamNum:0}]]);
+  const before=await pairRows();
+  assert.equal(before.length,2);
+  assert.ok(before.every(m=>m.result==='Niederlage' && m.mode==='Team'));
+  const inferred=before.find(m=>m.player==='spieler1');
+  assert.equal(inferred.stats.Goals,2);
+  assert.equal(inferred.supplemented,true);
+  assert.equal(inferred.seconds,null);
+  const pairForm=async()=> (await read('matches')).matches.find(m=>m.match_guid===pairId).recordings;
+  assert.deepEqual((await pairForm()).map(r=>r.winner),[0,0]);
+  const total=async()=> (await read('statistics')).totals.find(p=>p.player==='spieler1');
+  const projected=await total();
+  assert.equal(projected.losses,1);
+  await sendPair('spieler1',[
+    ['UpdateState',{Players:[{...earlyPlayer,Goals:1}],Game:{Teams:[{TeamNum:0,Score:2},{TeamNum:1,Score:1}]}}],
+    ['MatchDestroyed',{}]
+  ]);
+  assert.equal((await pairRows()).length,2);
+  assert.deepEqual(await total(),projected);
+  assert.equal((await pairForm())[0].state.Game.Teams[0].Score,5);
 });

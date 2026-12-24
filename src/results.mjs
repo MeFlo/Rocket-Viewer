@@ -32,7 +32,23 @@ export async function setupResults(db) {
         AND v->>'DisplayName'=a.p->>'DisplayName' AND v->>'TeamNum'=a.p->>'TeamNum'))
         AND (a.p->>'TeamNum' IS NULL OR v->>'TeamNum' IS NULL OR v->>'TeamNum'=a.p->>'TeamNum')
       HAVING count(*)=1
-    ) b ON true`);
+    ) b ON true
+    UNION ALL
+    -- One recorder can identify both accounts. Never create a second session
+    -- or count this projection twice when the other uploader reconnects.
+    SELECT m.source, m.match_guid, partner.slot, m.match_type, m.latest_at,
+      NULL::timestamptz, jsonb_build_object('Game',m.state->'Game'),
+      NULL::smallint, NULL::timestamptz, NULL::timestamptz,
+      m.ended_at, m.winner, m.state, m.last_players->partner.slot
+    FROM match_sources m
+    CROSS JOIN LATERAL (SELECT CASE m.player WHEN 'spieler1' THEN 'spieler2' ELSE 'spieler1' END AS slot) partner
+    WHERE m.match_type IN ('ranked','casual','turnier')
+      AND m.ended_at IS NOT NULL AND m.winner IN (0,1)
+      AND m.last_players->m.player->>'TeamNum' IN ('0','1')
+      AND m.last_players->partner.slot->>'PlayerSlot'=partner.slot
+      AND m.last_players->partner.slot->>'TeamNum' IN ('0','1')
+      AND NOT EXISTS (SELECT 1 FROM match_sources own WHERE own.source=m.source
+        AND own.match_guid=m.match_guid AND own.player=partner.slot)`);
 }
 
 export function resolvedRecording(row) {
@@ -47,7 +63,7 @@ export function resolvedRecording(row) {
     if(i<0)state.Players.push(personal);
     else state.Players[i]=personal;
   }
-  if(row.peer_end && !row.ended_at && row.peer_state?.Game?.Teams?.length===2 &&
+  if(row.peer_end && (!row.ended_at || row.winner == null && row.peer_winner != null) && row.peer_state?.Game?.Teams?.length===2 &&
      row.peer_state.Game.Teams.every(t=>Number.isFinite(t.Score))){
     state.Game??={};
     state.Game.Teams=row.peer_state.Game.Teams;

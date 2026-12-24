@@ -37,6 +37,8 @@ Die folgenden Pfade beziehen sich auf den Rocket-Viewer-Server. Der lokale WebSo
 | `GET /api/replays` | Replay-IDs und Revisionen des angemeldeten Uploaders abrufen |
 | `POST /api/replays` | Komprimierte Replay-Daten synchronisieren |
 | `GET /api/live` | Aktuellen Stand abrufen |
+| `GET /api/now-playing` | Geteilten Titel des anderen Spielers oder `track: null` abrufen |
+| `POST /api/now-playing` | Gzip-komprimiertes JSON mit `version: 1` und `track` (Objekt mit `title` und `artist` oder `null` zum Löschen). Die Freigabe läuft nach 15 Sekunden ab. |
 | `GET /api/matches` | Letzte Matches abrufen |
 | `GET /api/analysis` | Historie in Seiten zu 50 Matches abrufen, mit `offset` weiterblättern |
 | `GET /api/statistics` | Statistik mit `days=7`, `30`, `90` oder `all` und optional `category=casual`, `ranked` oder `turnier` abrufen |

@@ -21,6 +21,8 @@ internal sealed class Settings
     public bool LightTheme { get; set; }
     public bool FullScreen { get; set; }
     public bool AutomaticViews { get; set; } = true;
+    public bool ResumeSpotifyAtKickoff { get; set; } = true;
+    public bool ShareSpotifyTitle { get; set; }
     public bool OwnGoals {get;set;}=true;
     public bool TeamGoals {get;set;}=true;
     public bool AgainstGoals {get;set;}=true;
@@ -79,6 +81,8 @@ internal sealed class Settings
             return "Trage die HTTPS-Adresse des Servers ohne Pfad ein.";
         if (!Regex.IsMatch(Token, @"^[A-Za-z0-9_-]{32,128}$")) return "Trage deinen Spielertoken ein.";
         if (requireAccount && string.IsNullOrEmpty(OwnAccount)) return "Trage deine PrimaryId ein oder lies sie im Match aus.";
+        if (Accounts.Count > 1 && Accounts.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Accounts.Count)
+            return "Beide Spieler benötigen unterschiedliche PrimaryIds.";
         if (Accounts.Any(pair => !Slots.Contains(pair.Key) ||
             !Regex.IsMatch(pair.Value, @"^(Steam|Epic)\|[a-zA-Z0-9_-]{1,80}\|\d{1,2}$", RegexOptions.IgnoreCase)))
             return "Die PrimaryId muss das Format Steam|ID|0 oder Epic|ID|0 haben.";

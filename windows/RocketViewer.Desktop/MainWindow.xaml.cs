@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     public MainWindow(bool background)
     {
         InitializeComponent();
+        IsVisibleChanged += SpotifyVisibilityChanged;
         _kickoffTimer.Tick += (_, _) => RenderKickoff();
         Coach.RefreshRequested += () => RefreshInsights(force:true);
         CalendarPanel.RefreshRequested += () => RefreshInsights(force:true);
@@ -126,6 +127,7 @@ public partial class MainWindow : Window
         Server.Text = _settings.Server;
         Token.Password = _settings.Token;
         Account.Text = _settings.OwnAccount ?? "";
+        PartnerAccount.Text = _settings.Accounts.GetValueOrDefault(_settings.Player == "spieler1" ? "spieler2" : "spieler1") ?? "";
         InstallPath.Text = _settings.Installation;
         Playlists.Text = string.Join(Environment.NewLine, _settings.VerifiedPlaylists.OrderBy(p => p.Key)
             .Select(p => $"{p.Key}={p.Value}"));
@@ -133,6 +135,8 @@ public partial class MainWindow : Window
         Fullscreen.IsChecked = _settings.FullScreen;
         AutoStart.IsChecked = _settings.AutoStart;
         AutoViews.IsChecked = _settings.AutomaticViews;
+        ResumeSpotify.IsChecked = _settings.ResumeSpotifyAtKickoff;
+        ShareSpotify.IsChecked = _settings.ShareSpotifyTitle;
         OwnGoals.IsChecked=_settings.OwnGoals;
         TeamGoals.IsChecked=_settings.TeamGoals;
         AgainstGoals.IsChecked=_settings.AgainstGoals;
@@ -163,6 +167,9 @@ public partial class MainWindow : Window
         var accounts = new Dictionary<string, string>(_settings.Accounts);
         if (string.IsNullOrWhiteSpace(Account.Text)) accounts.Remove(selected);
         else accounts[selected] = Account.Text.Trim();
+        string partner = selected == "spieler1" ? "spieler2" : "spieler1";
+        if (string.IsNullOrWhiteSpace(PartnerAccount.Text)) accounts.Remove(partner);
+        else accounts[partner] = PartnerAccount.Text.Trim();
         var playlists = new Dictionary<int, string>();
         foreach (string line in Playlists.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -179,6 +186,8 @@ public partial class MainWindow : Window
             VerifiedPlaylists = playlists, GamePort = _settings.GamePort, Installation = InstallPath.Text.Trim(),
             LightTheme = LightMode.IsChecked == true, FullScreen = Fullscreen.IsChecked == true,
             AutoStart = AutoStart.IsChecked == true, AutomaticViews = AutoViews.IsChecked == true,
+            ResumeSpotifyAtKickoff = ResumeSpotify.IsChecked == true,
+            ShareSpotifyTitle = ShareSpotify.IsChecked == true,
             OwnGoals=OwnGoals.IsChecked==true,TeamGoals=TeamGoals.IsChecked==true,
             AgainstGoals=AgainstGoals.IsChecked==true,OtherGoals=OtherGoals.IsChecked==true,
             StreakNotice=StreakNotice.IsChecked==true,RecordNotice=RecordNotice.IsChecked==true,
@@ -368,6 +377,7 @@ public partial class MainWindow : Window
             _client = client;
             _cancellation = new CancellationTokenSource();
             var token = _cancellation.Token;
+            if (!simulation) _ = WatchPartnerTrackAsync(_settings, token);
             client.Recorded += record =>
             {
                 long now = Environment.TickCount64;
@@ -388,6 +398,8 @@ public partial class MainWindow : Window
     private async Task StopClient()
     {
         _kickoff = new();
+        PartnerTrack.Visibility = Visibility.Collapsed;
+        MusicSharingStatus.Text = "";
         RenderKickoff();
         var cancellation = _cancellation;
         var running = _running;
@@ -412,6 +424,8 @@ public partial class MainWindow : Window
     {
         int? step = _kickoff.Step(Environment.TickCount64);
         if (step == _kickoffStep) return;
+        if (_kickoffStep == null && step > 0 && !_simulation && _settings.ResumeSpotifyAtKickoff)
+            _ = ResumeSpotifyAsync(_kickoff);
         _kickoffStep = step;
         if (step == null)
         {
@@ -434,6 +448,7 @@ public partial class MainWindow : Window
 
     private void RecordArrived(CaptureRecord record, bool peer=false, JsonObject? contact=null)
     {
+        if (!peer) ObserveBreak(record);
         if (!peer)
         {
             _kickoff.Observe(record, Environment.TickCount64);
@@ -469,9 +484,9 @@ public partial class MainWindow : Window
                         if (_shownImpact==null && point!=null) _shownImpact=point;
                     }
                     DrawGoalMap(_shownImpact,_shownContact,!_confirmedGoalPosition && _shownImpact!=null);
-                    if (LiveEventFeed.GoalSpeedKmh(_shownGoal!.Data)==null && LiveEventFeed.GoalSpeedKmh(record.Data) is double speed)
+                    if (LiveEventFeed.GoalSpeedKmh(_shownGoal!.Data)==null && LiveEventFeed.GoalSpeedKmh(record.Data) != null)
                     {
-                        GoalText.Text+=$" · {speed:0} km/h";
+                        AnimateGoalStats(record, _shownContact);
                         _shownGoal=record;
                     }
                 }
@@ -589,17 +604,17 @@ public partial class MainWindow : Window
         _shownImpact=provisional;
         _lastReportedImpact = record.Data["ImpactLocation"] as JsonObject;
         DrawGoalMap(provisional, _shownContact, provisional: provisional is not null);
-        string speed = LiveEventFeed.GoalSpeedKmh(record.Data) is double kmh ? $" · {kmh:0} km/h" : "";
         var game = state?["Game"] as JsonObject;
         int? time = GameCapture.Integer(game, "TimeSeconds");
         string clock = time is >= 0 ? $" · {time.Value / 60}:{time.Value % 60:00}" : "";
         string assist = (record.Data["Assister"] as JsonObject) is { } assister &&
             (GameCapture.Str(assister, "PlayerSlot") is not null || GameCapture.Integer(assister, "Participant") is not null)
             ? $" · Vorlage: {record.LocalAssistName ?? GoalPlayer(assister)}" : "";
-        GoalText.Text = player + assist + clock + speed;
+        GoalText.Text = player + assist + clock;
         Grid.SetRow(EventCard,3);
         Grid.SetRowSpan(EventCard,1);
         GoalCard.Visibility = Visibility.Visible;
+        AnimateGoalStats(record, _shownContact);
 
         if (SystemParameters.ClientAreaAnimation)
             GoalCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(220))
@@ -893,6 +908,7 @@ public partial class MainWindow : Window
             $"{OtherPlayerTitle.Text}: {(active ? "Im Match" : online ? "Online" : "Offline oder unbekannt")}";
         DrawCard(ownState, _settings.Player, OwnScore, OwnClock, OwnStats, OwnMatchStatus.Text);
         DrawCard(otherState, otherSlot, OtherScore, OtherClock, OtherStats, OtherMatchStatus.Text);
+        DrawLiveComparison(ownLive, ownState, ownMatch, active, otherState, otherSlot);
     }
 
     private static void ShowTeam(TextBlock label, int? team, bool own)
@@ -903,12 +919,22 @@ public partial class MainWindow : Window
         label.SetResourceReference(TextBlock.ForegroundProperty, team == 0 ? "Accent" : "SecondaryAccent");
     }
 
-    private void FitLive(object sender, SizeChangedEventArgs e)
+    private void ScrollLiveEvents(object sender, System.Windows.Input.MouseWheelEventArgs e)
     {
-        if(e.NewSize.Width<=0 || e.NewSize.Height<=0)return;
-        double scale=Math.Max(1,Math.Max(900/e.NewSize.Width,530/e.NewSize.Height));
-        LiveSurface.Width=e.NewSize.Width*scale;
-        LiveSurface.Height=e.NewSize.Height*scale;
+        if (LivePage.ScrollableHeight <= 0 ||
+            (e.Delta > 0 ? EventScroll.VerticalOffset > 0 : EventScroll.VerticalOffset < EventScroll.ScrollableHeight)) return;
+        e.Handled = true;
+        LivePage.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            { RoutedEvent = System.Windows.Input.Mouse.MouseWheelEvent });
+    }
+
+    private void FitLive(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource != LivePage || e.ViewportWidth <= 0 || e.ViewportHeight <= 0) return;
+        // Use the outer width so showing the scrollbar cannot change the height threshold.
+        double scale = Math.Max(1, 900 / Math.Max(e.ViewportWidth, LivePage.ActualWidth));
+        LiveSurface.Width = e.ViewportWidth * scale;
+        LiveSurface.Height = Math.Max(560, Math.Floor(e.ViewportHeight * scale));
     }
 
     private void DrawScoreboardLayout(bool sameMatch, bool ownLive, bool otherLive, JsonObject? own, JsonObject? other)

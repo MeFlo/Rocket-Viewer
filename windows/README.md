@@ -14,6 +14,31 @@ Für einen ersten Verbindungscheck **Diagnose → Simulation starten** wählen. 
 
 Die Windows-Einstellungen und ausstehenden Windows-Uploads liegen unter `%LOCALAPPDATA%\RocketViewer\Windows`. Wenn der bisherige Client noch ausstehende Uploads hat, diesen Puffer zuerst beim bisherigen Client übertragen lassen.
 
+## Spotify
+
+Über die drei Tasten rechts neben dem Titel kannst du zum vorherigen oder nächsten Titel wechseln und die Wiedergabe pausieren oder fortsetzen. Funktionen, die Spotify aktuell nicht freigibt, sind deaktiviert.
+
+Beim ersten Countdown eines echten Matches setzt Rocket Viewer eine pausierte Wiedergabe in der geöffneten Spotify-App fort. Unter **Einstellungen → Pausierte Spotify-Wiedergabe beim ersten Anstoß fortsetzen** kannst du das abschalten. Die Option ist standardmäßig aktiv. Nach Toren, bei einer manuellen Pause während des Matches und in der Simulation bleibt die Wiedergabe unverändert.
+
+Wenn Spotify eine Windows-Mediensitzung bereitstellt, zeigt Rocket Viewer oben rechts Titel, Interpret und Pausenstatus. Cover, Fortschritt und Restzeit erscheinen, soweit Spotify die Daten an Windows liefert. Die Anzeige aktualisiert sich jede Sekunde. Der Lautstärkeregler steuert den Spotify-Kanal im Windows-Mixer und ist ohne lokalen Audiokanal deaktiviert. Es ist keine zusätzliche Anmeldung erforderlich. Die App richtet sich an Windows 10 ab Version 2004 und Windows 11.
+
+**Einstellungen → Aktuellen Spotify-Titel und Interpret mit dem anderen Spieler teilen** ist standardmäßig ausgeschaltet. Wer seinen Titel teilen möchte, aktiviert die Option auf seinem PC und wählt **Speichern und starten**. Die andere Person sieht den Titel unterhalb der eigenen Spotify-Anzeige. Das funktioniert auch ohne eigene Freigabe. Die App meldet die laufende Wiedergabe alle fünf Sekunden an den aktualisierten Server, auch im Infobereich. Pausieren entfernt den Titel bei der nächsten Meldung. Bei einem Verbindungsabbruch oder nach dem Abschalten läuft die Freigabe spätestens 15 Sekunden nach der letzten Meldung ab. Der Server hält nur den aktuellen Titel und Interpreten im Arbeitsspeicher. In der Simulation werden keine Titel geteilt.
+
+## Live-Prognosen und Arenen
+
+- **Live** zeigt die geschätzte Siegchance pro Spieler ab zehn vergleichbaren früheren Partien derselben Playlist. Dafür zählt die Tordifferenz zur aktuellen Restzeit. Führungen ab drei Toren und Rückstände ab drei Toren werden jeweils zusammengefasst. Verlängerungen werden separat betrachtet. Die Schätzung ergänzt rechnerisch je einen Sieg und eine Niederlage und rundet auf fünf Prozentpunkte. Spiele mit unvollständiger Torfolge scheiden aus.
+- Nach 30 Sekunden vergleicht die App Punkte, Schüsse und Paraden mit dem zeitanteiligen Durchschnitt aus mindestens fünf regulär ausgespielten Partien. Zur Halbzeit zählt die Hälfte des durchschnittlichen Endwerts. Bei Toren zeigt die Animation die gemeldete Geschwindigkeit und bei zugeordnetem Ballkontakt zusätzlich Entfernung und Winkel.
+- Nach drei lokal beobachteten Niederlagen in Folge empfiehlt die App einmal pro Serie eine Pause. Das funktioniert auch offline. Ein Sieg, ein Abbruch, eine neue Sitzung oder mehr als 30 Minuten Abstand unterbrechen die Serie.
+- **Statistik → Arenen** vergleicht die Siegquoten je Spieler aus der geladenen Historie, inklusive zugeordneter Replays. Lieblings- und Angstarenen erscheinen ab zwei Arenen mit je fünf entschiedenen Matches und unterschiedlichen Siegquoten. Varianten zählen separat.
+
+## Gemeinsame Matches bei Verbindungsabbrüchen
+
+Laden beide PCs dieselbe Partie hoch, kann der Server das bestätigte Ergebnis und den Endstand aus der zweiten Aufnahme ergänzen. Das funktioniert auch nach einem verzögerten Upload.
+
+Falls nur ein PC aufzeichnet, tragt auf beiden PCs unter **Einstellungen** jeweils die freiwillig geteilte **PrimaryId des anderen Spielers** ein und wählt **Speichern und starten**. Die IDs bleiben lokal. Erkennt der aufzeichnende PC beide Konten, kann der Server bei bestätigtem Sieger beide Spieler auswerten. Ein späterer eigener Upload ersetzt die ergänzte Zeile. Die persönliche Spielzeit wird aus der eigenen Aufnahme berechnet.
+
+Bei einem Abbruch ohne bestätigten Sieger bleibt ein Fragezeichen. Der Tooltip zeigt den zuletzt erfassten Spielstand.
+
 ## Replays
 
 Beim Start und alle 20 Sekunden liest die App gespeicherte `.replay`-Dateien unter `Dokumente\My Games\Rocket League\TAGame\Demos`. Über **Replays → Replays importieren** lassen sich auch mehrere Dateien aus anderen Ordnern auswählen. Die App speichert selbst keine laufenden Matches als Replay.

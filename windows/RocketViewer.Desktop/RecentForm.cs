@@ -50,7 +50,15 @@ internal static class RecentForm
                 if (teams.Length == 1) team = teams[0];
             }
             var code = winners.Length != 1 || team is not (0 or 1) ? "?" : winners[0] == team ? "S" : "N";
-            string result = code switch { "S" => "Sieg", "N" => "Niederlage", _ => "Ergebnis unbekannt" };
+            string result = code switch
+            {
+                "S" => "Sieg",
+                "N" => "Niederlage",
+                _ when winners.Length > 1 => "Widersprüchliche Ergebnisse",
+                _ when winners.Length == 1 => "Teamzuordnung fehlt",
+                _ when own["left"] != null && own["ended"] == null => "Match verlassen · kein bestätigtes Ergebnis",
+                _ => "Ergebnis unbekannt"
+            };
             if (DateTimeOffset.TryParse(GameCapture.Str(match,"latest_at"),out var time))
                 result += $" · {time.LocalDateTime:g}";
             int? goals = GameCapture.Integer(player,"Goals");
@@ -64,7 +72,8 @@ internal static class RecentForm
             int? blue = LiveMatchState.TeamScore(score, 0);
             int? orange = LiveMatchState.TeamScore(score, 1);
             result += $"\n{category} {mode}".TrimEnd();
-            if (blue.HasValue && orange.HasValue) result += $"\nBlau {blue} : {orange} Orange";
+            if (blue.HasValue && orange.HasValue)
+                result += (code == "?" ? "\nLetzter Stand · " : "\n") + $"Blau {blue} : {orange} Orange";
             if (goals.HasValue) result += $"\nEigene Tore: {goals}";
             cells.Add(new(code,result,cells.Count == 0,goals,mode.Length > 0 ? mode : category == "Ranked" ? "R" : category == "Turnier" ? "Cup" : category == "Replay" ? "RP" : "C"));
             if (cells.Count == count) break;

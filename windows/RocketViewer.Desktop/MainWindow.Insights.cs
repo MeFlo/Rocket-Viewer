@@ -41,7 +41,7 @@ public partial class MainWindow
 
     private void ReloadInsights(object sender,RoutedEventArgs e)=>RefreshInsights(force:true);
     private void ShowHistoryStatus(string text) =>
-        CalendarPanel.Status.Text=Coach.Status.Text=InsightStatus.Text=(_simulation?"Simulation · ":"")+text;
+        ArenaStatus.Text=CalendarPanel.Status.Text=Coach.Status.Text=InsightStatus.Text=(_simulation?"Simulation · ":"")+text;
 
     private async void RefreshInsights(bool force=false)
     {
@@ -52,6 +52,9 @@ public partial class MainWindow
         {
             _insightSource=key;
             _finishedGames=null;
+            _breakAdvisor=new();
+            HideBreak();
+            UpdateArenas(settings, [], resetPlayer:true);
             CalendarPanel.Update(settings,[]);
             Coach.Update(settings,[],_simulation);
             Performance.Update(settings,[]);
@@ -98,6 +101,7 @@ public partial class MainWindow
             var (games,duo)=await Task.Run(()=>(CoachingMatch.Read(all),DuoGame.Read(all)),request.Token);
             request.Token.ThrowIfCancellationRequested();
             CalendarPanel.Update(settings,games);
+            UpdateArenas(settings, games);
             Coach.Update(settings,games,_simulation);
             Performance.SetHistory(settings,duo);
             SetPhaseGames(all);

@@ -38,20 +38,20 @@ function hasToken(header, token) {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
-async function batchBody(req, validate = validateBatch) {
+async function batchBody(req, validate = validateBatch, limit = MAX_BODY) {
   if (req.headers['content-type'] !== 'application/json' || req.headers['content-encoding'] !== 'gzip') {
     return { status: 415 };
   }
-  if (Number(req.headers['content-length']) > MAX_BODY) return { status: 413 };
+  if (Number(req.headers['content-length']) > limit) return { status: 413 };
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > MAX_BODY) return { status: 413 };
+    if (bytes > limit) return { status: 413 };
     chunks.push(chunk);
   }
   try {
-    const payload = await decompress(Buffer.concat(chunks), { maxOutputLength: MAX_BODY });
+    const payload = await decompress(Buffer.concat(chunks), { maxOutputLength: limit });
     const input = JSON.parse(payload.toString('utf8'));
     if (input?.version !== VERSION) return { status: 409 };
     const batch = validate(input);
@@ -61,7 +61,16 @@ async function batchBody(req, validate = validateBatch) {
   }
 }
 
+function nowPlaying(input) {
+  if (input.track === null) return { track: null };
+  const { title, artist } = input.track ?? {};
+  if (![title, artist].every(v => typeof v === 'string' && v.length <= 256 && !/\p{Cc}/u.test(v))
+      || !title.trim()) return null;
+  return { track: { title: title.trim(), artist: artist.trim() } };
+}
+
 export function apiServer(pool, { tokens, adminToken }) {
+  const playing = new Map();
   let ingesting = 0;
   let rebuilding = false, processed=0, failed=false;
   function refresh(force=false) {
@@ -103,6 +112,20 @@ export function apiServer(pool, { tokens, adminToken }) {
       }
       const player = PLAYER_SLOTS.find(key => hasToken(req.headers.authorization, tokens[key]));
       if (!player) return closeWith(401, 'Anmeldung erforderlich.');
+      if (url.pathname === '/api/now-playing' && ['GET', 'POST'].includes(req.method)) {
+        if (req.method === 'POST') {
+          const {batch, status} = await batchBody(req, nowPlaying, 4096);
+          if (!batch) return closeWith(status, 'Ungültige Titelangabe.');
+          clearTimeout(playing.get(player)?.timer);
+          playing.delete(player);
+          if (batch.track) {
+            const timer = setTimeout(() => playing.delete(player), 15000).unref();
+            playing.set(player, {track: batch.track, timer});
+          }
+        }
+        const peer = PLAYER_SLOTS.find(slot => slot !== player);
+        return json(res, 200, {track: playing.get(peer)?.track ?? null});
+      }
       const source = url.searchParams.get('source');
       if (req.method === 'GET' && url.pathname === '/api/version') return json(res, 200, { version: VERSION });
       if (req.method === 'GET' && url.pathname === '/api/analysis' && SOURCES.includes(source)) {

@@ -6,6 +6,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using RocketViewer;
 
+LivePredictionChecks.Run();
+ArenaChecks.Run();
+
 static void Require(bool expected, string message)
 {
     if (!expected) throw new Exception(message);
@@ -353,6 +356,7 @@ closedMatch[0]!["recordings"]![0]!["state"]!["Players"]![1]!["TeamNum"]=1;
 Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="S","Gegner dem eigenen Team zugeordnet.");
 closedMatch[0]!["recordings"]![0]!["state"]!["Game"]!["bHasWinner"]=false;
 Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="?","Abbruch als Ergebnis gewertet.");
+Require(RecentForm.For(closedMatch,"spieler2").Last().Description.Contains("kein bestätigtes Ergebnis"),"Abbruch nicht erklärt.");
 var history=new JsonArray();
 foreach(int winner in new[]{0,1,-1,0,0,1}){
     var sources=new JsonArray();

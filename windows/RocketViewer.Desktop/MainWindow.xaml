@@ -6,9 +6,72 @@
         Foreground="{DynamicResource Foreground}" FontFamily="Segoe UI" FontSize="14">
   <DockPanel Margin="24,18">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-      <TextBlock Text="Rocket Viewer" FontWeight="SemiBold" FontSize="29"/>
-      <TextBlock x:Name="HeaderStatus" Text="Einrichtung erforderlich" Foreground="{DynamicResource Muted}" Margin="0,5,0,0"/>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <TextBlock Text="Rocket Viewer" FontWeight="SemiBold" FontSize="29"/>
+        <Border Grid.Column="1" x:Name="SpotifyCard" Visibility="Collapsed" Background="{DynamicResource Panel}"
+                HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="10" Padding="6,5,10,5" Margin="12,0,0,0" MaxWidth="690">
+          <DockPanel>
+            <Border Width="42" Height="42" CornerRadius="5" Background="{DynamicResource Background}" Margin="0,0,9,0">
+              <Grid>
+                <TextBlock Text="&#xE8D6;" Foreground="#1DB954" FontSize="20" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Image x:Name="SpotifyCover" Stretch="UniformToFill" AutomationProperties.Name="Spotify-Albumcover">
+                  <Image.Clip><RectangleGeometry Rect="0,0,42,42" RadiusX="5" RadiusY="5"/></Image.Clip>
+                </Image>
+              </Grid>
+            </Border>
+            <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="9,0,0,0">
+              <DockPanel>
+                <TextBlock Text="&#xE767;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                <TextBlock x:Name="SpotifyVolumeLabel" Text="–" TextAlignment="Right" Foreground="{DynamicResource Muted}" FontSize="12"/>
+              </DockPanel>
+              <Slider x:Name="SpotifyVolume" Width="88" Minimum="0" Maximum="100" IsEnabled="False"
+                      IsMoveToPointEnabled="True" SmallChange="1" LargeChange="5" TickFrequency="1" IsSnapToTickEnabled="True"
+                      AutomationProperties.Name="Spotify-Lautstärke" ToolTip="Spotify-Lautstärke im Windows-Mixer"
+                      ValueChanged="SpotifyVolumeChanged"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" x:Name="SpotifyControls" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+              <StackPanel.Resources>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Setter Property="Width" Value="32"/>
+                  <Setter Property="MinHeight" Value="30"/>
+                  <Setter Property="Height" Value="30"/>
+                  <Setter Property="Margin" Value="2,0"/>
+                  <Setter Property="Padding" Value="0"/>
+                  <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                  <Setter Property="FontSize" Value="15"/>
+                </Style>
+              </StackPanel.Resources>
+              <Button x:Name="SpotifyPrevious" Content="&#xE892;" ToolTip="Vorheriger Titel" AutomationProperties.Name="Vorheriger Titel" Click="SpotifyCommand"/>
+              <Button x:Name="SpotifyToggle" Click="SpotifyCommand"/>
+              <Button x:Name="SpotifyNext" Content="&#xE893;" ToolTip="Nächster Titel" AutomationProperties.Name="Nächster Titel" Click="SpotifyCommand"/>
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center" MinWidth="135">
+              <TextBlock x:Name="SpotifyTrack" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              <DockPanel Margin="0,3,0,0">
+                <TextBlock x:Name="SpotifyStatus" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,6,0"/>
+                <TextBlock x:Name="SpotifyRemaining" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource Muted}" Margin="6,0,0,0" ToolTip="Verbleibende Spielzeit"/>
+                <ProgressBar x:Name="SpotifyProgress" Height="4" VerticalAlignment="Center" BorderThickness="0" Maximum="1"
+                             Foreground="#1DB954" Background="{DynamicResource Line}" AutomationProperties.Name="Wiedergabefortschritt"/>
+              </DockPanel>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </Grid>
+      <Grid Margin="0,5,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock x:Name="HeaderStatus" Text="Einrichtung erforderlich" Foreground="{DynamicResource Muted}"
+                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <TextBlock Grid.Column="1" x:Name="PartnerTrack" Visibility="Collapsed" Foreground="{DynamicResource Accent}"
+                   MaxWidth="310" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      </Grid>
     </StackPanel>
+    <Border x:Name="BreakBanner" DockPanel.Dock="Top" Visibility="Collapsed" Style="{StaticResource Card}" Padding="12,6" Margin="0,0,0,10">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Verstanden" Click="DismissBreak"/>
+        <TextBlock x:Name="BreakText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      </DockPanel>
+    </Border>
     <TabControl x:Name="Views" SelectionChanged="NavigationChanged" Background="{DynamicResource Background}"
                 BorderBrush="{DynamicResource Line}" BorderThickness="0" Padding="0,14,0,0">
       <TabItem x:Name="HomeTab" Header="Übersicht">
@@ -32,13 +95,14 @@
         </ScrollViewer>
       </TabItem>
       <TabItem x:Name="LiveTab" Header="Live">
-        <Grid SizeChanged="FitLive">
-        <Viewbox Stretch="Uniform">
+        <ScrollViewer x:Name="LivePage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      ScrollChanged="FitLive">
+        <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
          <Grid x:Name="LiveSurface" Width="1060" Height="570">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="1.15*" MaxHeight="195"/>
-            <RowDefinition Height="1.3*" MaxHeight="210"/>
+            <RowDefinition Height="1.65*" MaxHeight="212"/>
+            <RowDefinition Height="1.1*" MaxHeight="200"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
@@ -77,6 +141,8 @@
                     <TextBlock x:Name="OwnClock" VerticalAlignment="Center" Margin="16,0,0,0"/>
                   </StackPanel>
                   <TextBlock x:Name="OwnStats" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="19"/>
+                  <TextBlock x:Name="OwnComparison" Visibility="Collapsed" Margin="0,5,0,0" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="OwnForecast" Visibility="Collapsed" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Viewbox>
             </Border>
@@ -112,6 +178,8 @@
                     <TextBlock x:Name="OtherClock" VerticalAlignment="Center" Margin="16,0,0,0"/>
                   </StackPanel>
                   <TextBlock x:Name="OtherStats" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="19"/>
+                  <TextBlock x:Name="OtherComparison" Visibility="Collapsed" Margin="0,5,0,0" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="OtherForecast" Visibility="Collapsed" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccent}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Viewbox>
             </Border>
@@ -121,8 +189,10 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="42*"/><ColumnDefinition Width="58*"/></Grid.ColumnDefinitions>
               <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
                 <StackPanel Width="370">
-                  <TextBlock Text="Tor" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                  <TextBlock x:Name="LiveGoalTitle" Text="Tor" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                   <TextBlock x:Name="GoalText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="LiveGoalMetrics" FontWeight="Bold" FontSize="20" Margin="0,4" TextWrapping="Wrap"
+                             ToolTip="Torgeschwindigkeit · Entfernung zur Tormitte und Winkel zur Mittelachse beim letzten bestätigten Kontakt"/>
                   <TextBlock x:Name="GoalLiveScore" TextWrapping="Wrap"/>
                   <TextBlock x:Name="GoalMapCaption" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
@@ -151,7 +221,7 @@
               </DockPanel>
               <TextBlock x:Name="EmptyFeed" DockPanel.Dock="Top" Text="Noch keine Ereignisse im aktuellen Match."
                          Padding="0,4,0,3" Foreground="{DynamicResource Muted}"/>
-              <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="EventScroll">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="EventScroll" PreviewMouseWheel="ScrollLiveEvents">
                 <ItemsControl x:Name="LiveFeed">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -283,7 +353,7 @@
           </Border>
          </Grid>
         </Viewbox>
-        </Grid>
+        </ScrollViewer>
       </TabItem>
       <TabItem x:Name="CoachTab" Header="Coaching"><local:CoachingPanel x:Name="Coach"/></TabItem>
       <TabItem x:Name="StatisticsTab" Header="Statistik">
@@ -327,6 +397,61 @@
                         <TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,8,0,0"
                           Text="Das Modell verknüpft einen gewerteten Schuss mit dem letzten eindeutigen Kontakt desselben Spielers innerhalb von drei Sekunden. Es vergleicht Entfernung zur Tormitte (unter 20 m, 20 bis 40 m, ab 40 m) und Winkel (bis 30° oder darüber) mit mindestens 20 ähnlichen Abschlüssen aus anderen Spielen der Auswahl. xG summiert deren Torquoten. Für erwartete Teamparaden zählt nur das Verhältnis von Paraden zu Toren plus Paraden bei gegnerischen Schüssen. Gewertet werden zugehörige Meldungen bis sechs Sekunden nach dem Schuss. Fehlende Zuordnungen und kleine Stichproben bleiben offen. Verteidigerpositionen und Boostverbrauch sind in der Spieler-API nicht verfügbar."/>
                       </Expander>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </TabItem>
+          <TabItem Header="Arenen">
+            <DockPanel>
+              <WrapPanel DockPanel.Dock="Top">
+                <ComboBox x:Name="ArenaPlayer" MinWidth="155" Margin="0,0,8,8"
+                          AutomationProperties.Name="Spieler für Arenen" SelectionChanged="ArenaPlayerChanged"/>
+                <Button Content="Aktualisieren" Click="ReloadInsights"/>
+              </WrapPanel>
+              <TextBlock x:Name="ArenaStatus" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,0,0,8"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Card}">
+                      <StackPanel>
+                        <TextBlock Text="Lieblingsarena" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+                        <TextBlock Name="ArenaBest" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Name="ArenaBestStats" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource Card}">
+                      <StackPanel>
+                        <TextBlock Text="Angstarena" Foreground="{DynamicResource SecondaryAccent}" FontWeight="SemiBold"/>
+                        <TextBlock Name="ArenaWorst" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
+                        <TextBlock Name="ArenaWorstStats" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                  <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                      <TextBlock x:Name="ArenaSummary" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock Name="ArenaHint" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+                      <ItemsControl x:Name="ArenaRows">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Grid Margin="0,5" ToolTip="{Binding Arena}">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="80"/><ColumnDefinition Width="115"/>
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                              <ProgressBar Grid.Column="1" VerticalAlignment="Center" Height="6" Maximum="100"
+                                           Value="{Binding WinRate, Mode=OneWay}" Foreground="{DynamicResource Accent}"
+                                           Background="{DynamicResource Line}" BorderThickness="0"/>
+                              <TextBlock Grid.Column="2" Text="{Binding Rate}" TextAlignment="Right"/>
+                              <TextBlock Grid.Column="3" Text="{Binding Record}" TextAlignment="Right" Foreground="{DynamicResource Muted}"/>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -402,6 +527,10 @@
             <PasswordBox x:Name="Token" AutomationProperties.Name="Spielertoken"/>
             <TextBlock Text="Eigene PrimaryId"/>
             <TextBox x:Name="Account" AutomationProperties.Name="Eigene PrimaryId"/>
+            <TextBlock Text="PrimaryId des anderen Spielers (optional)"/>
+            <TextBox x:Name="PartnerAccount" AutomationProperties.Name="PrimaryId des anderen Spielers"/>
+            <TextBlock Text="Damit kann ein PC beide Spieler im selben Match erkennen. Die IDs bleiben lokal."
+                       TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
             <TextBlock Text="Anzeigename im laufenden Match"/>
             <TextBox x:Name="DisplayName" AutomationProperties.Name="Anzeigename im Spiel"/>
             <Button Content="Eigenes Konto auslesen" HorizontalAlignment="Left" Click="ProbeAccount"/>
@@ -418,6 +547,9 @@
             <CheckBox x:Name="Fullscreen" Content="Vollbild"/>
             <CheckBox x:Name="AutoStart" Content="Bei Windows-Anmeldung im Infobereich starten"/>
             <CheckBox x:Name="AutoViews" Content="Automatisch zwischen Übersicht, Live und Matchstatistik wechseln"/>
+            <CheckBox x:Name="ResumeSpotify" Content="Pausierte Spotify-Wiedergabe beim ersten Anstoß fortsetzen"/>
+            <CheckBox x:Name="ShareSpotify" Content="Aktuellen Spotify-Titel und Interpret mit dem anderen Spieler teilen"/>
+            <TextBlock x:Name="MusicSharingStatus" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
             <CheckBox x:Name="GoalAlerts" Content="Kurzen Torhinweis anzeigen"/>
             <WrapPanel>
               <CheckBox x:Name="OwnGoals" Content="Eigene Tore"/>
