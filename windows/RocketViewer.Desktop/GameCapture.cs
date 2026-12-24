@@ -12,10 +12,14 @@ internal sealed record CaptureRecord(string At, string SessionId, string Event, 
     string? MatchGuid = null, string? MatchType = null, [property: JsonIgnore] int? OpponentRun = null,
     [property: JsonIgnore] string? OwnDisplayName = null, [property: JsonIgnore] string? LocalDemolisherName = null,
     [property: JsonIgnore] string? LocalActorName = null, [property: JsonIgnore] string? LocalAssistName = null,
-    [property: JsonIgnore] Encounter[]? Encounters = null);
+    [property: JsonIgnore] Encounter[]? Encounters = null)
+{
+    [JsonIgnore] internal long? KickoffAt { get; init; }
+}
 
 internal sealed class GameCapture(Settings settings)
 {
+    private (string Session, string Match, long At)? _earlyKickoff;
     private string? _demolishedMatch;
     private long _demoUntil;
     private readonly Dictionary<string, string> _qualified = new();
@@ -126,7 +130,21 @@ internal sealed class GameCapture(Settings settings)
             if (Flag(game, "bHasWinner")) _series.Complete(match);
         }
 
-        if (!_qualified.TryGetValue(match, out var category)) return null;
+        // CountdownBegin can precede the first state confirming our participation.
+        if (kind is "RoundStarted" or "MatchDestroyed" or "MatchEnded" or "MatchPaused" or "GoalScored")
+            _earlyKickoff = null;
+        if (!_qualified.TryGetValue(match, out var category))
+        {
+            if (kind == "CountdownBegin") _earlyKickoff = (session, match, Environment.TickCount64);
+            return null;
+        }
+        long? kickoff = kind == "CountdownBegin" ? Environment.TickCount64 : null;
+        if (kind == "UpdateState" && _earlyKickoff is { } pending)
+        {
+            if (pending.Match == match && pending.Session == session && Environment.TickCount64 - pending.At < 3000)
+                kickoff = pending.At;
+            _earlyKickoff = null;
+        }
         JsonObject? clean = Clean(kind, data, match);
         if (kind == "MatchEnded") _series.Complete(match);
         if (kind == "MatchDestroyed")
@@ -150,11 +168,13 @@ internal sealed class GameCapture(Settings settings)
             ownDisplayName, localDemolisher,
             Settings.DisplayName(Str(data[kind == "GoalScored" ? "Scorer" : "MainTarget"] as JsonObject, "Name")),
             kind == "GoalScored" ? Settings.DisplayName(Str(data["Assister"] as JsonObject, "Name")) : null,
-            kind=="UpdateState" && category is not ("training" or "freeplay") ? _series.Current : null);
+            kind=="UpdateState" && category is not ("training" or "freeplay") ? _series.Current : null)
+            { KickoffAt = kickoff };
     }
 
     internal void ResetSeries()
     {
+        _earlyKickoff = null;
         _practice=null;
         _series.Reset();
         _qualified.Clear();

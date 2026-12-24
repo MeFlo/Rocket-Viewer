@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     public MainWindow(bool background)
     {
         InitializeComponent();
+        _kickoffTimer.Tick += (_, _) => RenderKickoff();
         Coach.RefreshRequested += () => RefreshInsights(force:true);
         CalendarPanel.RefreshRequested += () => RefreshInsights(force:true);
         Coach.ReviewRequested += (id,slot) => { Select(AnalysisTab); Reports.Open(match:id,player:slot); };
@@ -370,7 +371,7 @@ public partial class MainWindow : Window
             client.Recorded += record =>
             {
                 long now = Environment.TickCount64;
-                if (record.Event == "UpdateState" && now - Interlocked.Read(ref _lastLiveRedraw) < 200) return;
+                if (record.Event == "UpdateState" && record.KickoffAt == null && now - Interlocked.Read(ref _lastLiveRedraw) < 200) return;
                 Interlocked.Exchange(ref _lastLiveRedraw, now);
                 Dispatcher.BeginInvoke(() => { if (_client == client) RecordArrived(record); });
             };
@@ -386,6 +387,8 @@ public partial class MainWindow : Window
 
     private async Task StopClient()
     {
+        _kickoff = new();
+        RenderKickoff();
         var cancellation = _cancellation;
         var running = _running;
         _client = null;
@@ -401,8 +404,41 @@ public partial class MainWindow : Window
         finally { cancellation.Dispose(); }
     }
 
+    private KickoffCountdown _kickoff = new();
+    private readonly DispatcherTimer _kickoffTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private int? _kickoffStep;
+
+    private void RenderKickoff()
+    {
+        int? step = _kickoff.Step(Environment.TickCount64);
+        if (step == _kickoffStep) return;
+        _kickoffStep = step;
+        if (step == null)
+        {
+            _kickoffTimer.Stop();
+            KickoffCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _kickoffTimer.Start();
+        KickoffCard.Visibility = Visibility.Visible;
+        KickoffNumber.Text = step == 0 ? "LOS!" : step.ToString();
+        KickoffNumber.FontSize = step == 0 ? 40 : 80;
+        if (!SystemParameters.ClientAreaAnimation) return;
+        var pulse = new DoubleAnimation(1.25, 1, TimeSpan.FromMilliseconds(280))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        KickoffScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
+        KickoffScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
+        KickoffRing.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
+            step == 0 ? null : new DoubleAnimation(0, 71.21, TimeSpan.FromSeconds(1)));
+    }
+
     private void RecordArrived(CaptureRecord record, bool peer=false, JsonObject? contact=null)
     {
+        if (!peer)
+        {
+            _kickoff.Observe(record, Environment.TickCount64);
+            RenderKickoff();
+        }
         if (record.Event == "GoalScored")
         {
             if (!peer || !LiveEventFeed.IsGoal(record.Data) || !SharedGoals.Same(_lastGoal,record))

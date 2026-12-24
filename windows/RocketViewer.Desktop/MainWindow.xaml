@@ -197,6 +197,32 @@
               </ScrollViewer>
             </DockPanel>
           </Border>
+          <Border x:Name="KickoffCard" Grid.Row="2" Grid.RowSpan="2" Margin="0,6,0,0"
+                  Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="12" Background="#FA0B1424">
+            <Viewbox Margin="10">
+              <StackPanel Width="600">
+                <TextBlock Text="ANSTOSS" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="#BDD6F6" Margin="0,0,0,10"/>
+                <Grid Height="152">
+                  <Rectangle Height="3" Margin="0,0,390,0">
+                    <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#004BAFFF"/><GradientStop Color="#4BAFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+                  </Rectangle>
+                  <Rectangle Height="3" Margin="390,0,0,0">
+                    <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FFAC54"/><GradientStop Color="#00FFAC54" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+                  </Rectangle>
+                  <Ellipse Width="142" Height="142" Stroke="#26374F" StrokeThickness="6"/>
+                  <Ellipse x:Name="KickoffRing" Width="142" Height="142" StrokeThickness="6" StrokeDashArray="71.21 71.21"
+                           RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+                    <Ellipse.Stroke><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#55BCFF"/><GradientStop Color="#FFAD53" Offset="1"/></LinearGradientBrush></Ellipse.Stroke>
+                  </Ellipse>
+                  <TextBlock x:Name="KickoffNumber" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             Foreground="White" FontWeight="Bold" RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform><ScaleTransform x:Name="KickoffScale"/></TextBlock.RenderTransform>
+                  </TextBlock>
+                </Grid>
+              </StackPanel>
+            </Viewbox>
+          </Border>
           <Border Style="{StaticResource Card}" Padding="12,4" Grid.Row="4" Margin="0,6,0,0">
             <StackPanel>
               <DockPanel Margin="0,0,0,5">

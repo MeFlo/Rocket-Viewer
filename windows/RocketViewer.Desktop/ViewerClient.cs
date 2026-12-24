@@ -168,9 +168,9 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
         Record(new CaptureRecord(GameCapture.Now(), session, "SessionStarted", new JsonObject()));
         try
         {
-            for (int tick = 0; ; tick++)
+            for (int tick = -60; ; tick++)
             {
-                int seconds = tick / 20;
+                int seconds = Math.Max(0, tick / 20);
                 int blue = seconds / 15 % 6, orange = seconds / 23 % 4;
                 Interlocked.Increment(ref _packets);
                 var state = new JsonObject
@@ -188,6 +188,9 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                     })
                 };
                 Record(new CaptureRecord(GameCapture.Now(), session, "UpdateState", state, match, "casual"));
+                if (tick is -60 or 0)
+                    Record(new CaptureRecord(GameCapture.Now(), session, tick == 0 ? "RoundStarted" : "CountdownBegin",
+                        new JsonObject(), match, "casual"));
                 if (tick > 0 && tick % 160 == 0)
                     Record(new CaptureRecord(GameCapture.Now(), session, "StatfeedEvent", new JsonObject
                     {

@@ -12,6 +12,29 @@ static void Require(bool expected, string message)
 }
 
 {
+    var kickoff = new KickoffCountdown();
+    var startSignal = new CaptureRecord("", "s", "CountdownBegin", new JsonObject(), "a", "casual");
+    kickoff.Observe(startSignal, 0);
+    kickoff.Observe(startSignal, 500);
+    Require(new long[] {0, 1000, 2000, 3000, 3800}.Select(kickoff.Step)
+        .SequenceEqual(new int?[] {3, 2, 1, 0, null}), "Anstoß-Timing");
+    kickoff.Observe(startSignal, 6000);
+    Require(kickoff.Step(6000) == null, "Doppelter Countdown");
+    kickoff.Observe(startSignal with {MatchGuid="b"}, 7000);
+    kickoff.Observe(startSignal with {MatchGuid="b",Event="RoundStarted"}, 9800);
+    Require(kickoff.Step(9800)==0 && kickoff.Step(10600)==null,"Früher Anstoß");
+    kickoff.Observe(startSignal with {MatchGuid="c",Event="UpdateState",
+        Data=JsonNode.Parse("""{"Game":{"Teams":[{"TeamNum":0,"Score":1}]}}""")!.AsObject()}, 11000);
+    kickoff.Observe(startSignal with {MatchGuid="c"}, 11100);
+    Require(kickoff.Step(11100)==null,"Countdown nach Tor");
+    kickoff.Observe(startSignal with {MatchGuid="d",MatchType="freeplay"},12000);
+    Require(kickoff.Step(12000)==null,"Countdown im freien Spiel");
+    kickoff.Observe(startSignal with {MatchGuid="e"},13000);
+    kickoff.Observe(startSignal with {MatchGuid="e",Event="MatchDestroyed"},13100);
+    Require(kickoff.Step(13100)==null,"Countdown nach Abbruch");
+}
+
+{
     var config = new Settings { PlayerNames = new() { ["spieler1"] = "One" } };
     var replay = new Replay("demo", 1, 1, "id", "guid", "", "2020-04-04 14-43-39", "map", "Online",
         3, 1, 100, 30, [new("One", 0, 500, 3, 0, 1, 4), new("Old", 1, 200, 1, 0, 0, 2)], []);
@@ -189,6 +212,10 @@ JsonObject Packet(string kind, int playlist = 2, int target = 1) => new()
     }
 };
 
+var earlyCapture = new GameCapture(settings);
+Require(earlyCapture.Parse(Packet("CountdownBegin"),session)==null,"Unbestätigtes Spiel gespeichert");
+Require(earlyCapture.Parse(Packet("UpdateState"),session)?.KickoffAt != null,"Früher Countdown fehlt");
+Require(earlyCapture.Parse(Packet("UpdateState"),session)?.KickoffAt == null,"Früher Countdown wiederholt");
 var practice = Packet("UpdateState",991);
 practice["Data"]!.AsObject().Remove("MatchGuid");
 Require(capture.Parse(practice,session)==null,"Unbekannte Aktivität ohne GUID erfasst.");
