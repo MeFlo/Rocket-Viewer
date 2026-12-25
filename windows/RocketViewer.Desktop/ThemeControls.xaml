@@ -3,11 +3,13 @@
   <Style TargetType="TabItem">
     <Setter Property="Foreground" Value="{DynamicResource Foreground}"/>
     <Setter Property="Padding" Value="14,9"/>
-    <Setter Property="Margin" Value="0,2,4,2"/>
+    <!-- TabPanel measures headers without their outer margins. Keep spacing inside the template. -->
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="UseLayoutRounding" Value="True"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TabItem">
-          <Border x:Name="Surface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1,1,1,2"
+          <Border x:Name="Surface" Margin="2,2" SnapsToDevicePixels="True" Background="Transparent" BorderBrush="Transparent" BorderThickness="1,1,1,2"
                   CornerRadius="5,5,0,0" Padding="{TemplateBinding Padding}"
                   TextElement.Foreground="{TemplateBinding Foreground}">
             <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"

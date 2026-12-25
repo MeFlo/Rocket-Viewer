@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <EmbeddedResource Include="../RocketViewer.Desktop/ThemeControls.xaml" LogicalName="TabTheme.xaml" />
+    <EmbeddedResource Include="../RocketViewer.Desktop/MainWindow.xaml" LogicalName="TabHeaders.xaml" />
     <Compile Include="../RocketViewer.Desktop/LivePrediction.cs" Link="LivePrediction.cs"/>
     <Compile Include="../RocketViewer.Desktop/ArenaInsights.cs" Link="ArenaInsights.cs"/>
     <Compile Include="../RocketViewer.Desktop/KickoffCountdown.cs" Link="KickoffCountdown.cs"/>

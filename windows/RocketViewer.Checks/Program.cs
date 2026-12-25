@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using RocketViewer;
 
 RegressionChecks.Run();
+TabLayoutChecks.Run();
 {
     var overviewSeries = Enumerable.Range(0, 20).Select(i => new FormCell(i < 12 ? "N" : "S", "", false)).ToArray();
     Require(RecentForm.Summary(overviewSeries) == (8, 2, "80 %", 8, (int?)80), "Vergleich der letzten zehn Spiele");

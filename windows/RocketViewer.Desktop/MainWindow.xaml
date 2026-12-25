@@ -79,7 +79,7 @@
     </Border>
     <TabControl x:Name="Views" SelectionChanged="NavigationChanged" Background="{DynamicResource Background}"
                 BorderBrush="{DynamicResource Line}" BorderThickness="0" Padding="0,14,0,0">
-      <TabItem x:Name="HomeTab" Margin="6,0,0,0">
+      <TabItem x:Name="HomeTab">
         <TabItem.Header>
           <StackPanel Orientation="Horizontal">
             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -396,7 +396,7 @@
         </ScrollViewer>
       </TabItem>
       <TabItem x:Name="CoachTab" Header="Coaching"><local:CoachingPanel x:Name="Coach"/></TabItem>
-      <TabItem x:Name="StatisticsTab" Margin="6,0,0,0">
+      <TabItem x:Name="StatisticsTab">
         <TabItem.Header>
           <StackPanel Orientation="Horizontal">
             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D2;" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -516,7 +516,7 @@
           <local:PerformancePanel x:Name="Performance"/>
         </DockPanel>
       </TabItem>
-      <TabItem x:Name="ReplaysTab" Margin="6,0,0,0">
+      <TabItem x:Name="ReplaysTab">
         <TabItem.Header>
           <StackPanel Orientation="Horizontal">
             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE714;" VerticalAlignment="Center" Margin="0,0,5,0"/>
@@ -568,7 +568,7 @@
           <local:ReplayLab x:Name="Lab"/>
         </DockPanel>
       </TabItem>
-      <TabItem x:Name="SettingsTab" Margin="6,0,0,0">
+      <TabItem x:Name="SettingsTab">
         <TabItem.Header>
           <StackPanel Orientation="Horizontal">
             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,5,0"/>
