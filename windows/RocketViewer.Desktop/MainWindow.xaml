@@ -59,10 +59,14 @@
         </Border>
       </Grid>
       <Grid Margin="0,5,0,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <TextBlock Name="DirtyLabel" Text="Ungespeichert" Visibility="Collapsed" Foreground="{DynamicResource SecondaryAccent}" Margin="8,0"/>
+          <TextBlock MaxWidth="190" TextTrimming="CharacterEllipsis" Text="{Binding Text, ElementName=ReplayServer, StringFormat='Replays · {0}'}" ToolTip="{Binding Text, ElementName=ReplayServer}" Foreground="{DynamicResource Muted}"/>
+        </StackPanel>
         <TextBlock x:Name="HeaderStatus" Text="Einrichtung erforderlich" Foreground="{DynamicResource Muted}"
                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        <TextBlock Grid.Column="1" x:Name="PartnerTrack" Visibility="Collapsed" Foreground="{DynamicResource Accent}"
+        <TextBlock Grid.Column="2" x:Name="PartnerTrack" Visibility="Collapsed" Foreground="{DynamicResource Accent}"
                    MaxWidth="310" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
       </Grid>
     </StackPanel>
@@ -75,11 +79,40 @@
     </Border>
     <TabControl x:Name="Views" SelectionChanged="NavigationChanged" Background="{DynamicResource Background}"
                 BorderBrush="{DynamicResource Line}" BorderThickness="0" Padding="0,14,0,0">
-      <TabItem x:Name="HomeTab" Header="Übersicht">
+      <TabItem x:Name="HomeTab" Margin="6,0,0,0">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <TextBlock Text="Übersicht"/>
+          </StackPanel>
+        </TabItem.Header>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
             <Border Style="{StaticResource Card}">
               <StackPanel>
+                <TextBlock Name="OverviewTitle" FontSize="17" FontWeight="SemiBold"/>
+                <UniformGrid Columns="5" Margin="0,10,0,16">
+                  <StackPanel ToolTip="Bestätigte Siege">
+                    <TextBlock Text="Siege" Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Name="Wins" Text="–" FontSize="23" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <StackPanel ToolTip="Bestätigte Niederlagen">
+                    <TextBlock Text="Niederlagen" Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Name="Losses" Text="–" FontSize="23" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <StackPanel ToolTip="Nur bestätigte Ergebnisse">
+                    <TextBlock Text="Siegquote" Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Name="WinRate" Text="–" FontSize="23" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <StackPanel ToolTip="Siege in Folge innerhalb der letzten zehn Matches">
+                    <TextBlock Text="Siegserie" Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Name="WinRun" Text="–" FontSize="23" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <StackPanel ToolTip="Änderung der Siegquote in Prozentpunkten gegenüber den zehn Spielen davor. Benötigt 20 bestätigte Ergebnisse.">
+                    <TextBlock Text="Trend" Foreground="{DynamicResource Muted}"/>
+                    <TextBlock Name="Trend" Text="–" FontSize="23" FontWeight="SemiBold"/>
+                  </StackPanel>
+                </UniformGrid>
                 <StackPanel x:Name="HomeTiles"/>
                 <TextBlock Text="Spieler und Verbindung" FontSize="21" FontWeight="SemiBold"/>
                 <TextBlock x:Name="HomePlayers" Text="Spielerslots werden geladen." TextWrapping="Wrap" Margin="0,12,0,0"/>
@@ -363,7 +396,13 @@
         </ScrollViewer>
       </TabItem>
       <TabItem x:Name="CoachTab" Header="Coaching"><local:CoachingPanel x:Name="Coach"/></TabItem>
-      <TabItem x:Name="StatisticsTab" Header="Statistik">
+      <TabItem x:Name="StatisticsTab" Margin="6,0,0,0">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D2;" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <TextBlock Text="Statistik"/>
+          </StackPanel>
+        </TabItem.Header>
         <TabControl Background="{DynamicResource Background}" BorderThickness="0" Padding="0,10,0,0">
           <TabItem Header="Gesamt &amp; Fahrzeuge"><local:StatisticsPanel x:Name="Analytics"/></TabItem>
           <TabItem Header="Spielphasen &amp; Chancen">
@@ -477,7 +516,13 @@
           <local:PerformancePanel x:Name="Performance"/>
         </DockPanel>
       </TabItem>
-      <TabItem x:Name="ReplaysTab" Header="Replays">
+      <TabItem x:Name="ReplaysTab" Margin="6,0,0,0">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE714;" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <TextBlock Text="Replays"/>
+          </StackPanel>
+        </TabItem.Header>
         <DockPanel>
           <WrapPanel DockPanel.Dock="Top">
             <Button Content="Replays importieren…" Click="ImportReplays"/>
@@ -485,7 +530,10 @@
             <Button Content="2D-Analyse öffnen" Click="OpenReplayLab"/>
           </WrapPanel>
           <TextBlock DockPanel.Dock="Top" Name="ReplayStatus" Margin="0,10" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
-          <TextBlock Name="ReplayServer" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"/>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button Name="RetrySync" DockPanel.Dock="Right" Content="Erneut versuchen" Click="RetryReplaySync" Visibility="Collapsed"/>
+            <TextBlock Name="ReplayServer" Text="Bereit" TextWrapping="Wrap"/>
+          </DockPanel>
           <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Die Statistik erkennt die eingestellten Spielernamen. Weitere Namen mit Semikolon trennen."/>
           <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,12">
             <TextBlock VerticalAlignment="Center" Text="Spieler 1"/>
@@ -498,7 +546,11 @@
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
             <ListBox Name="ReplayList" Background="{DynamicResource Background}" Foreground="{DynamicResource Foreground}"
-                     BorderBrush="{DynamicResource Line}" SelectionChanged="SelectReplay" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                     BorderBrush="{DynamicResource Line}" SelectionChanged="SelectReplay" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" ToolTip="{Binding Path}"/></DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
             <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0,0,0">
               <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <TextBlock Name="ReplayDetails" TextWrapping="Wrap" LineHeight="24" Text="Speichere ein Replay in Rocket League oder importiere eine .replay-Datei."/>
@@ -516,9 +568,15 @@
           <local:ReplayLab x:Name="Lab"/>
         </DockPanel>
       </TabItem>
-      <TabItem x:Name="SettingsTab" Header="Einstellungen">
+      <TabItem x:Name="SettingsTab" Margin="6,0,0,0">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <TextBlock Text="Einstellungen"/>
+          </StackPanel>
+        </TabItem.Header>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel MaxWidth="690" HorizontalAlignment="Left">
+          <StackPanel Name="SettingsForm" MaxWidth="690" HorizontalAlignment="Left">
             <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold"/>
             <WrapPanel Margin="0,6,0,4">
               <Button x:Name="CheckButton" Content="Nach Updates suchen" Click="CheckUpdates"/>
@@ -576,7 +634,10 @@
               <CheckBox x:Name="RecordNotice" Content="Persönlicher Torrekord"/>
               <CheckBox x:Name="PerformanceNotice" Content="Hattrick"/>
             </WrapPanel>
-            <Button Content="Speichern und starten" HorizontalAlignment="Left" Click="SaveSettings"/>
+            <WrapPanel>
+              <Button Content="Speichern und starten" Click="SaveSettings"/>
+              <Button Content="Änderungen verwerfen" Click="DiscardSettings" Margin="8,0"/>
+            </WrapPanel>
             <TextBlock x:Name="SettingsResult" TextWrapping="Wrap" Margin="0,4,0,16"/>
           </StackPanel>
         </ScrollViewer>

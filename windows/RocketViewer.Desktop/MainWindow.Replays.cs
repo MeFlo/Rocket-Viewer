@@ -15,6 +15,8 @@ public partial class MainWindow
     private bool _playing;
     private bool _syncing;
     private DateTime _nextSync;
+    private void RetryReplaySync(object sender, RoutedEventArgs e) => SyncReplays(true);
+
     private async void SyncReplays(bool force)
     {
         if (_syncing || _simulation || _library.Length == 0 || (!force && DateTime.UtcNow < _nextSync)) return;
@@ -23,6 +25,7 @@ public partial class MainWindow
             ReplayServer.Text = "Für den Replay-Sync Server und Zugangsdaten einrichten.";
             return;
         }
+        RetrySync.Visibility = Visibility.Collapsed;
         _syncing = true;
         ReplayServer.Text = "Replays werden mit dem Server abgeglichen …";
         var (library, current, aliases) = (_library, _settings, _aliases);
@@ -40,7 +43,15 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException or FormatException)
         {
-            ReplayServer.Text = "Replay-Sync fehlgeschlagen. Automatischer Neuversuch beim nächsten Scan.";
+            string reason = ex switch
+            {
+                TaskCanceledException => "Zeitüberschreitung",
+                System.Net.Http.HttpRequestException { StatusCode: { } code } => $"HTTP {(int)code}",
+                System.Net.Http.HttpRequestException => "Server nicht erreichbar",
+                _ => "Ungültige Serverantwort"
+            };
+            ReplayServer.Text = $"{reason}. Neuer Versuch beim nächsten Scan.";
+            RetrySync.Visibility = Visibility.Visible;
         }
         finally { _syncing = false; }
         if (library != _library || current != _settings || aliases != _aliases) SyncReplays(true);

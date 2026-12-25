@@ -71,7 +71,12 @@ public partial class MainWindow : Window
         {
             SettingsResult.Text = "Die gespeicherten Einstellungen konnten nicht gelesen werden.";
         }
-        DisplaySettings();
+        DisplaySettings(_settings);
+        ApplyAppearance();
+        SettingsTab.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => MarkDirty()));
+        SettingsTab.AddHandler(PasswordBox.PasswordChangedEvent, new RoutedEventHandler((_, _) => MarkDirty()));
+        SettingsTab.AddHandler(CheckBox.ClickEvent, new RoutedEventHandler((_, e) => { if (e.Source is CheckBox) MarkDirty(); }));
+        Player.SelectionChanged += (_, _) => MarkDirty();
         ReadUpdatePlacement(background);
         UpdateTitle.Text = "Rocket Viewer · Version " + LocalVersion.ToString(3);
         _ = MonitorUpdates();
@@ -122,34 +127,38 @@ public partial class MainWindow : Window
         UpdateForm();
     }
 
-    private void DisplaySettings()
+    private Settings _draft = new();
+    private void MarkDirty() => DirtyLabel.Visibility = Visibility.Visible;
+
+    private void DisplaySettings(Settings draft)
     {
+        _draft = draft;
         RefreshPlayerNames();
-        Player.SelectedIndex = _settings.Player == "spieler2" ? 1 : 0;
-        PlayerOneName.Text = _settings.PlayerNames.GetValueOrDefault("spieler1") ?? "";
-        PlayerTwoName.Text = _settings.PlayerNames.GetValueOrDefault("spieler2") ?? "";
-        Server.Text = _settings.Server;
-        Token.Password = _settings.Token;
-        Account.Text = _settings.OwnAccount ?? "";
-        PartnerAccount.Text = _settings.Accounts.GetValueOrDefault(_settings.Player == "spieler1" ? "spieler2" : "spieler1") ?? "";
-        InstallPath.Text = _settings.Installation;
-        Playlists.Text = string.Join(Environment.NewLine, _settings.VerifiedPlaylists.OrderBy(p => p.Key)
+        Player.SelectedIndex = draft.Player == "spieler2" ? 1 : 0;
+        PlayerOneName.Text = draft.PlayerNames.GetValueOrDefault("spieler1") ?? "";
+        PlayerTwoName.Text = draft.PlayerNames.GetValueOrDefault("spieler2") ?? "";
+        Server.Text = draft.Server;
+        Token.Password = draft.Token;
+        Account.Text = draft.OwnAccount ?? "";
+        PartnerAccount.Text = draft.Accounts.GetValueOrDefault(draft.Player == "spieler1" ? "spieler2" : "spieler1") ?? "";
+        InstallPath.Text = draft.Installation;
+        Playlists.Text = string.Join(Environment.NewLine, draft.VerifiedPlaylists.OrderBy(p => p.Key)
             .Select(p => $"{p.Key}={p.Value}"));
-        LightMode.IsChecked = _settings.LightTheme;
-        Fullscreen.IsChecked = _settings.FullScreen;
-        AutoStart.IsChecked = _settings.AutoStart;
-        AutoViews.IsChecked = _settings.AutomaticViews;
-        ResumeSpotify.IsChecked = _settings.ResumeSpotifyAtKickoff;
-        ShareSpotify.IsChecked = _settings.ShareSpotifyTitle;
-        OwnGoals.IsChecked=_settings.OwnGoals;
-        TeamGoals.IsChecked=_settings.TeamGoals;
-        AgainstGoals.IsChecked=_settings.AgainstGoals;
-        OtherGoals.IsChecked=_settings.OtherGoals;
-        StreakNotice.IsChecked=_settings.StreakNotice;
-        RecordNotice.IsChecked=_settings.RecordNotice;
-        PerformanceNotice.IsChecked=_settings.PerformanceNotice;
-        GoalAlerts.IsChecked = _settings.GoalNotice;
-        ApplyAppearance();
+        LightMode.IsChecked = draft.LightTheme;
+        Fullscreen.IsChecked = draft.FullScreen;
+        AutoStart.IsChecked = draft.AutoStart;
+        AutoViews.IsChecked = draft.AutomaticViews;
+        ResumeSpotify.IsChecked = draft.ResumeSpotifyAtKickoff;
+        ShareSpotify.IsChecked = draft.ShareSpotifyTitle;
+        OwnGoals.IsChecked=draft.OwnGoals;
+        TeamGoals.IsChecked=draft.TeamGoals;
+        AgainstGoals.IsChecked=draft.AgainstGoals;
+        OtherGoals.IsChecked=draft.OtherGoals;
+        StreakNotice.IsChecked=draft.StreakNotice;
+        RecordNotice.IsChecked=draft.RecordNotice;
+        PerformanceNotice.IsChecked=draft.PerformanceNotice;
+        GoalAlerts.IsChecked = draft.GoalNotice;
+
     }
 
     private void ApplyAppearance()
@@ -168,7 +177,7 @@ public partial class MainWindow : Window
     private Settings FromForm()
     {
         string selected = Player.SelectedIndex == 1 ? "spieler2" : "spieler1";
-        var accounts = new Dictionary<string, string>(_settings.Accounts);
+        var accounts = new Dictionary<string, string>(_draft.Accounts);
         if (string.IsNullOrWhiteSpace(Account.Text)) accounts.Remove(selected);
         else accounts[selected] = Account.Text.Trim();
         string partner = selected == "spieler1" ? "spieler2" : "spieler1";
@@ -187,7 +196,7 @@ public partial class MainWindow : Window
         {
             Player = selected, Token = Token.Password.Trim(), Server = Server.Text.Trim(), Accounts = accounts,
             PlayerNames = ReadNames(), ConfigurationVersion = 1,
-            VerifiedPlaylists = playlists, GamePort = _settings.GamePort, Installation = InstallPath.Text.Trim(),
+            VerifiedPlaylists = playlists, GamePort = _draft.GamePort, Installation = InstallPath.Text.Trim(),
             LightTheme = LightMode.IsChecked == true, FullScreen = Fullscreen.IsChecked == true,
             AutoStart = AutoStart.IsChecked == true, AutomaticViews = AutoViews.IsChecked == true,
             ResumeSpotifyAtKickoff = ResumeSpotify.IsChecked == true,
@@ -218,18 +227,29 @@ public partial class MainWindow : Window
                 SettingsResult.Text = invalid;
                 return;
             }
+            input.Save();
+            SettingsForm.IsEnabled = false;
             await StopClient();
-            _settings = input;
-            _settings.Save();
-            _settings.ApplyAutoStart();
+            _settings = _draft = input;
+            DirtyLabel.Visibility = Visibility.Collapsed;
+            RefreshPlayerNames();
             ApplyAppearance();
             SettingsResult.Text = _settings.Validate(requireAccount: true) ?? "Gespeichert. Verbindung wird aufgebaut.";
-            if (_settings.Validate(requireAccount: true) is null) await StartClient(false);
+            await StartClient(false);
+            _settings.ApplyAutoStart();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             SettingsResult.Text = ex.Message;
         }
+        finally { SettingsForm.IsEnabled = true; }
+    }
+
+    private void DiscardSettings(object sender, RoutedEventArgs e)
+    {
+        DisplaySettings(_settings);
+        DirtyLabel.Visibility = Visibility.Collapsed;
+        SettingsResult.Text = "Änderungen verworfen.";
     }
 
     private void ImportConfig(object sender, RoutedEventArgs e)
@@ -246,8 +266,8 @@ public partial class MainWindow : Window
             }
             imported.VerifiedPlaylists.Remove(6);
             if (imported.PlayerNames.Count == 0) imported.PlayerNames = ReadNames();
-            _settings = imported;
-            DisplaySettings();
+            DisplaySettings(imported);
+            MarkDirty();
             SettingsResult.Text = "Konfiguration geladen. Zum Übernehmen speichern.";
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -323,6 +343,11 @@ public partial class MainWindow : Window
 
     private async void ToggleSimulation(object sender, RoutedEventArgs e)
     {
+        if (DirtyLabel.Visibility == Visibility.Visible)
+        {
+            Diagnostics.Text = "Bitte zuerst die geänderten Einstellungen speichern oder verwerfen.";
+            return;
+        }
         try
         {
             var input = FromForm();
@@ -509,7 +534,11 @@ public partial class MainWindow : Window
                 if (record.OwnDisplayName is string name && _settings.PlayerNames.TryAdd(_settings.Player, name))
                 {
                     var nameInput = _settings.Player == "spieler2" ? PlayerTwoName : PlayerOneName;
-                    if (string.IsNullOrWhiteSpace(nameInput.Text)) nameInput.Text = name;
+                    if (DirtyLabel.Visibility != Visibility.Visible && string.IsNullOrWhiteSpace(nameInput.Text))
+                    {
+                        nameInput.Text = name;
+                        DirtyLabel.Visibility = Visibility.Collapsed;
+                    }
                     RefreshPlayerNames();
                     Analytics.RefreshNames(_settings);
                 }
@@ -1010,6 +1039,14 @@ public partial class MainWindow : Window
     {
         if (Analytics is null || HomeMatch is null) return;
         UpdateForm();
+        var form = RecentForm.Summary(RecentForm.For(_recent, _settings.Player, 20));
+        OverviewTitle.Text = $"{_settings.NameFor(_settings.Player)} · letzte 10 Matches";
+        Wins.Text = form.Wins.ToString();
+        Losses.Text = form.Losses.ToString();
+        WinRate.Text = form.Rate;
+        WinRun.Text = form.Run.ToString();
+        Trend.Text = form.Delta is int delta ? $"{(delta > 0 ? "↑" : delta < 0 ? "↓" : "→")} {Math.Abs(delta)} Pp." : "–";
+        Trend.Foreground = form.Delta is > 0 ? Brushes.SeaGreen : form.Delta is < 0 ? Brushes.IndianRed : (Brush)FindResource("Muted");
         var rows = _recent.OfType<JsonObject>().Select(MatchRow.From).ToArray();
         if(HomeTiles.Children.Count==0)HomeTiles.Children.Add(_homeTiles);
         var tiles=new Dictionary<string,string>();

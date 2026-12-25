@@ -27,12 +27,16 @@
      <Border Style="{StaticResource Card}">
       <StackPanel>
        <TextBlock Style="{StaticResource Title}" Text="Spielstil pro Match"/>
-       <Viewbox MaxHeight="298"><Canvas Name="Radar" Height="295" Width="415"/></Viewbox>
+       <WrapPanel>
+        <Viewbox Width="440" MaxHeight="330" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}"><Canvas Name="Radar" Height="295" Width="415"/></Viewbox>
+       <StackPanel VerticalAlignment="Center">
        <WrapPanel>
         <TextBlock Name="FirstLabel" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,2,18,2"/>
         <TextBlock Name="SecondLabel" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccent}" Margin="0,2"/>
        </WrapPanel>
        <TextBlock Name="Values" Style="{StaticResource Body}" Margin="0,9,0,5"/>
+       </StackPanel>
+       </WrapPanel>
        <TextBlock Text="Die Linien zeigen Durchschnittswerte. Der äußere Ring entspricht dem höchsten Einzelspielwert beider Spieler im Zeitraum. Fehlende Messwerte lassen die Achse offen." TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
       </StackPanel>
      </Border>

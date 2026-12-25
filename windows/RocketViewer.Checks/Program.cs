@@ -7,6 +7,14 @@ using System.Text.Json.Nodes;
 using RocketViewer;
 
 RegressionChecks.Run();
+{
+    var overviewSeries = Enumerable.Range(0, 20).Select(i => new FormCell(i < 12 ? "N" : "S", "", false)).ToArray();
+    Require(RecentForm.Summary(overviewSeries) == (8, 2, "80 %", 8, (int?)80), "Vergleich der letzten zehn Spiele");
+    overviewSeries[^1] = new FormCell("?", "", false);
+    var incomplete = RecentForm.Summary(overviewSeries);
+    Require(incomplete.Delta == null && incomplete.Run == 0 && incomplete.Losses == 2, "Unbekanntes Ergebnis");
+    Require(RecentForm.Summary([]).Rate == "–", "Leere Historie");
+}
 LivePredictionChecks.Run();
 ArenaChecks.Run();
 

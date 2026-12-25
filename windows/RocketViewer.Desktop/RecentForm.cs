@@ -6,6 +6,18 @@ internal sealed record FormCell(string Code, string Description, bool Latest, in
 
 internal static class RecentForm
 {
+    // Chronological order, with missing matches padded on the left by For().
+    internal static (int Wins, int Losses, string Rate, int Run, int? Delta) Summary(FormCell[] cells)
+    {
+        var current = cells.TakeLast(10).ToArray();
+        int wins = current.Count(c => c.Code == "S"), losses = current.Count(c => c.Code == "N");
+        int known = wins + losses;
+        int? delta = cells.Length == 20 && cells.All(c => c.Code is "S" or "N")
+            ? 10 * (wins - cells.Take(10).Count(c => c.Code == "S")) : null;
+        return (wins, losses, known == 0 ? "–" : $"{100d * wins / known:0.#} %",
+            current.Reverse().TakeWhile(c => c.Code == "S").Count(), delta);
+    }
+
     internal static int Capacity(double width) => Math.Clamp((int)((width-345)/38), 5, 30);
 
     internal static object Row(JsonArray history,string slot,string name,int count)
