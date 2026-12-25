@@ -12,7 +12,10 @@
     "simulate": "node src/client.mjs --simulate",
     "configure-game": "node src/configure-game.mjs",
     "probe-game": "node src/probe-game.mjs",
-    "test": "node --test"
+    "pretest": "node scripts/test-changes.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:windows": "dotnet run --project windows/RocketViewer.Checks -c Release",
+    "test:all": "npm test && npm run test:windows && dotnet build windows/RocketViewer.Desktop -c Release"
   },
   "dependencies": {
     "pg": "8.23.1"

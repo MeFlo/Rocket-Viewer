@@ -57,6 +57,22 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/analysis?source=simulation&off
 
 ## Änderungen prüfen
 
+Mit Node.js 24 und dem .NET 10 SDK führt `npm run test:all` unter Windows die Server- und Windows-Prüfungen sowie den Desktop-Build aus. Nach `npm ci` ist dafür keine produktive Datenbank erforderlich. Der lokale Testlauf meldet vorab Dateien mit uncommitteten Änderungen an Tests und Testkonfiguration.
+
+### Feste Erwartungen
+
+- [Serverfälle](../test/regression.test.mjs) prüfen unter anderem Paketgrenzen, ungültige Daten, Replay-Import, frühzeitiges Verlassen und doppelt aufgenommene Tore.
+- [Statistik](../test/statistics.test.mjs) spielt eine feste Woche in einer leeren PGlite-Datenbank durch. Vier reguläre Matches ergeben zwei Siege, zwei Niederlagen, acht Tore, einen Median von zwei und eine laufende Serie von zwei Siegen. Erneute Uploads, Simulation und Training dürfen diese Werte nicht verändern.
+- [Windows-Fälle](../windows/RocketViewer.Checks/RegressionChecks.cs) prüfen feste Zahlen und Zustandswechsel. Bei 60 Sekunden Restzeit und einem Tor Vorsprung ohne historische Daten muss das Modell beispielsweise 80 Prozent ausgeben. Die Zeitwerte werden vorgegeben.
+
+Wenn eine Prüfung fehlschlägt, zuerst die Abweichung im Produktcode untersuchen. Bei einer beabsichtigten fachlichen Änderung die bisherigen und die neuen Werte sowie die Begründung im Pull Request dokumentieren. Geänderte, entfernte oder übersprungene Tests ausdrücklich nennen.
+
+### GitHub und Benachrichtigungen
+
+Der Workflow [Regressionstests](../.github/workflows/regression.yml) läuft bei Pushes und Pull Requests. Wenn sich die Testordner geändert haben, prüft er zusätzlich den aktuellen Produktcode mit den bisherigen Tests aus dem vorherigen Stand des Branches bzw. dem Zielbranch. Ein Unterschied bleibt als fehlgeschlagene Prüfung sichtbar. Bei einem neuen Branch ohne vorherigen Stand oder einem manuellen Lauf entfällt der Vergleich.
+
+[CODEOWNERS](../.github/CODEOWNERS) ordnet Änderungen an Tests und Prüfkonfiguration dem Repository-Inhaber zu. Bei einem Push auf `master` mit solchen Änderungen legt der [Meldeworkflow](../.github/workflows/test-notification.yml) ein GitHub-Issue an und weist es dem Inhaber zu. Dafür müssen GitHub Actions und Issues aktiviert sein und der Workflow Schreibzugriff auf Issues haben. Die Zustellung per E-Mail hängt von den persönlichen GitHub-Einstellungen ab. Die Workflows allein verhindern keinen direkten Push auf den Branch.
+
 Führe die Befehle im Stammverzeichnis aus. Für den Server und den Kommandozeilen-Client brauchst du Node.js ab Version 24. Die [Tests](../test) verwenden PGlite für den HTTP-Integrationstest und laufen ohne Docker.
 
 ```sh

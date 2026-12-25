@@ -1,0 +1,7 @@
+/test/ @MeFlo
+/windows/RocketViewer.Checks/ @MeFlo
+/.github/workflows/ @MeFlo
+/.github/CODEOWNERS @MeFlo
+/scripts/test-changes.mjs @MeFlo
+/package.json @MeFlo
+/AGENTS.md @MeFlo

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using RocketViewer;
 
+RegressionChecks.Run();
 LivePredictionChecks.Run();
 ArenaChecks.Run();
 

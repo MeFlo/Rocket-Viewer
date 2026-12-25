@@ -1,0 +1,44 @@
+name: Teständerungen melden
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'test/**'
+      - 'windows/RocketViewer.Checks/**'
+      - '.github/workflows/**'
+      - '.github/CODEOWNERS'
+      - 'AGENTS.md'
+      - 'scripts/test-changes.mjs'
+      - 'package.json'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Repository-Inhaber über GitHub informieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA"
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          fi
+          title="Tests oder Testkonfiguration geändert · ${GITHUB_SHA:0:12}"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "$GITHUB_SHA in:body" --json title --jq '.[].title')
+          if grep -Fqx "$title" <<< "$existing"; then exit 0; fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$OWNER" --title "$title" --body-file - <<EOF
+          @$OWNER Auf master wurden Tests oder deren Ausführung geändert.
+
+          [Änderungen ansehen]($link) · [Testläufe]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/regression.yml)
+
+          Bitte prüfe insbesondere geänderte Sollwerte, entfernte Prüfungen und übersprungene Tests.
+
+          Commit $GITHUB_SHA
+          EOF

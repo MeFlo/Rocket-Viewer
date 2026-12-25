@@ -1,0 +1,67 @@
+name: Regressionstests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Server, Windows und Desktop-Build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Geänderte Tests melden
+        id: changes
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            exit 0
+          fi
+          git cat-file -e "$BASE^{commit}"
+          files=$(git diff --name-status --no-renames "$BASE" HEAD -- test/ windows/RocketViewer.Checks/)
+          if [[ -n "$files" ]]; then
+            echo "::warning::Tests geändert. Die bisherige Testsuite läuft zusätzlich gegen den neuen Code."
+            echo "baseline=$BASE" >> "$GITHUB_OUTPUT"
+            printf '### Geänderte Tests\n\n```text\n%s\n```\n' "$files" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - run: npm ci
+      - name: Server und Datenbank
+        run: npm test
+      - name: Windows-Funktionen
+        if: ${{ !cancelled() }}
+        run: dotnet run --project windows/RocketViewer.Checks -c Release
+      - name: Desktop-App kompilieren
+        if: ${{ !cancelled() }}
+        run: dotnet build windows/RocketViewer.Desktop -c Release
+      - name: Bisherige Tests im temporären Runner wiederherstellen
+        if: ${{ !cancelled() && steps.changes.outputs.baseline }}
+        id: previous
+        shell: bash
+        env:
+          BASE: ${{ steps.changes.outputs.baseline }}
+        run: |
+          git restore --source="$BASE" --staged --worktree -- test/ windows/RocketViewer.Checks/
+      - name: Bisherige Server-Erwartungen gegen aktuellen Code
+        if: ${{ !cancelled() && steps.previous.outcome == 'success' }}
+        run: node --test "test/*.test.mjs"
+      - name: Bisherige Windows-Erwartungen gegen aktuellen Code
+        if: ${{ !cancelled() && steps.previous.outcome == 'success' }}
+        run: |
+          dotnet build windows/RocketViewer.Checks -c Release --no-incremental
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project windows/RocketViewer.Checks -c Release --no-build
