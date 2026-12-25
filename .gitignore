@@ -22,3 +22,4 @@ node_modules/
 /updates/*
 !/updates/.gitkeep
 /.release-keys/
+/*.rv-backup

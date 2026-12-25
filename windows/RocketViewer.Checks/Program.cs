@@ -352,10 +352,14 @@ var closedMatch = JsonNode.Parse("""
 ]}]
 """)!.AsArray();
 Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="N","Partnerdaten nach Schließen verloren.");
+closedMatch[0]!["recordings"]![0]!["state"]!["Game"]!["Teams"]=JsonNode.Parse("""[{"TeamNum":1,"Score":4},{"TeamNum":0,"Score":2}]""");
+Require(RecentForm.For(closedMatch,"spieler2").Last().FinalScore=="2:4","Endstand des Partners fehlt.");
 closedMatch[0]!["recordings"]![0]!["state"]!["Players"]![1]!["TeamNum"]=1;
 Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="S","Gegner dem eigenen Team zugeordnet.");
+Require(RecentForm.For(closedMatch,"spieler2").Last().FinalScore=="4:2","Endstand aus falscher Teamsicht.");
 closedMatch[0]!["recordings"]![0]!["state"]!["Game"]!["bHasWinner"]=false;
 Require(RecentForm.For(closedMatch,"spieler2").Last().Code=="?","Abbruch als Ergebnis gewertet.");
+Require(RecentForm.For(closedMatch,"spieler2").Last().FinalScore=="–","Zwischenstand als Endstand gewertet.");
 Require(RecentForm.For(closedMatch,"spieler2").Last().Description.Contains("kein bestätigtes Ergebnis"),"Abbruch nicht erklärt.");
 var history=new JsonArray();
 foreach(int winner in new[]{0,1,-1,0,0,1}){

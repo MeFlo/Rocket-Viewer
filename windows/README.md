@@ -1,6 +1,8 @@
 # Rocket Viewer für Windows
 Anleitung für [Windows-Updates über den eigenen Server](../docs/Windows-Updates.md).
 
+Im selben Team zählt für die Live-Siegchance jedes gemeinsame Spiel einmal. Bei direkten Duellen zählen frühere Begegnungen gegeneinander. Die beiden Chancen ergeben dann zusammen 100 %. Ohne passende Historie gilt allein das Modell aus Spielstand und Restzeit. Die Vergleiche für Punkte, Schüsse und Paraden bleiben persönlich.
+
 
 Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt sich über den Windows-Infobereich wieder öffnen. Für gemeinsame Statistiken brauchst du einen [Rocket-Viewer-Server](../docs/Server.md) und einen Spielertoken.
 

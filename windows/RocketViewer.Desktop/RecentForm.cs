@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace RocketViewer;
 
-internal sealed record FormCell(string Code, string Description, bool Latest, int? Goals=null, string Mode="");
+internal sealed record FormCell(string Code, string Description, bool Latest, int? Goals=null, string FinalScore="");
 
 internal static class RecentForm
 {
@@ -67,15 +67,22 @@ internal static class RecentForm
             {
                 1 or 10 => "1v1", 2 or 11 => "2v2", 3 or 13 => "3v3", 4 => "4v4", 34 => "Cup", _ => ""
             };
-            var final = LiveMatchState.FinalRecording(sources);
-            var score = (final?["state"] ?? own["state"]) as JsonObject;
+            var final = LiveMatchState.FinalRecording(sources)?["state"] as JsonObject;
+            var confirmed = rows.Select(r => r["state"] as JsonObject).FirstOrDefault(s =>
+                GameCapture.Flag(s?["Game"] as JsonObject,"bHasWinner") &&
+                LiveMatchState.TeamScore(s,0) != null && LiveMatchState.TeamScore(s,1) != null);
+            var score = LiveMatchState.PreferCompleteScore(final,confirmed);
+            string finalScore = "–";
+            if (code != "?" && LiveMatchState.TeamScore(score,0) is int b && LiveMatchState.TeamScore(score,1) is int o)
+                finalScore = team == 0 ? $"{b}:{o}" : $"{o}:{b}";
+            score ??= own["state"] as JsonObject;
             int? blue = LiveMatchState.TeamScore(score, 0);
             int? orange = LiveMatchState.TeamScore(score, 1);
             result += $"\n{category} {mode}".TrimEnd();
             if (blue.HasValue && orange.HasValue)
-                result += (code == "?" ? "\nLetzter Stand · " : "\n") + $"Blau {blue} : {orange} Orange";
+                result += (finalScore == "–" ? "\nLetzter Stand · " : "\n") + $"Blau {blue} : {orange} Orange";
             if (goals.HasValue) result += $"\nEigene Tore: {goals}";
-            cells.Add(new(code,result,cells.Count == 0,goals,mode.Length > 0 ? mode : category == "Ranked" ? "R" : category == "Turnier" ? "Cup" : category == "Replay" ? "RP" : "C"));
+            cells.Add(new(code,result,cells.Count == 0,goals,finalScore));
             if (cells.Count == count) break;
         }
         while (cells.Count < count) cells.Add(new("–","Kein weiteres Match geladen",false));

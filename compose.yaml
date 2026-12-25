@@ -1,6 +1,8 @@
 services:
   server:
     build: .
+    volumes:
+      - ./updates:/app/updates:ro
     restart: unless-stopped
     environment:
       RV_HOST: 0.0.0.0

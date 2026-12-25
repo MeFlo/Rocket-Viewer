@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     private LivePrediction? _prediction;
     private JsonObject[]? _predictionRows;
-    private readonly Dictionary<string,(string? Match,int Playlist,int Time,int? Margin,bool Overtime,LiveEstimate Estimate)> _estimates = new();
+    private readonly Dictionary<string,(string? Match,int Playlist,int Time,int? Margin,bool Overtime,bool? Together,LiveEstimate Estimate)> _estimates = new();
 
     private void DrawLiveComparison(bool ownLive,JsonObject? ownState,string? ownMatch,
         bool otherLive,JsonObject? otherState,string otherSlot)
@@ -26,13 +26,26 @@ public partial class MainWindow
             _prediction = new LivePrediction(_phaseGames);
             _estimates.Clear();
         }
-        DrawEstimate(ownLive,ownState,ownMatch,_settings.Player,OwnComparison,OwnForecast,OwnChance);
-        DrawEstimate(otherLive,otherState,GameCapture.Str(_other,"matchGuid"),otherSlot,OtherComparison,OtherForecast,OtherChance);
+        string? otherMatch = GameCapture.Str(_other,"matchGuid");
+        bool? together = null;
+        JsonObject? snapshot = null;
+        if (ownLive && otherLive && LiveMatchState.SameMatch(ownMatch,otherMatch) &&
+            GameCapture.Integer(FindPlayer(ownState,_settings.Player),"TeamNum") is int a && a is 0 or 1 &&
+            GameCapture.Integer(FindPlayer(otherState,otherSlot),"TeamNum") is int b && b is 0 or 1)
+        {
+            together = a == b;
+            snapshot = _settings.Player == "spieler1"
+                ? LiveMatchState.PreferCompleteScore(ownState,otherState)
+                : LiveMatchState.PreferCompleteScore(otherState,ownState);
+        }
+        DrawEstimate(ownLive,ownState,ownMatch,_settings.Player,OwnComparison,OwnForecast,OwnChance,snapshot,together);
+        DrawEstimate(otherLive,otherState,otherMatch,otherSlot,OtherComparison,OtherForecast,OtherChance,snapshot,together);
     }
 
-    private void DrawEstimate(bool active,JsonObject? state,string? match,string slot,TextBlock comparison,TextBlock forecast, ProgressBar bar)
+    private void DrawEstimate(bool active,JsonObject? state,string? match,string slot,TextBlock comparison,TextBlock forecast, ProgressBar bar,
+        JsonObject? snapshot,bool? together)
     {
-        var game = state?["Game"] as JsonObject;
+        var game = (snapshot ?? state)?["Game"] as JsonObject;
         var player = FindPlayer(state,slot);
         var team = GameCapture.Integer(player,"TeamNum");
         bool overtime = GameCapture.Flag(game,"bOvertime");
@@ -46,11 +59,11 @@ public partial class MainWindow
             return;
         }
         int remaining = overtime ? 0 : time.Value;
-        int? margin = LiveMatchState.TeamScore(state,team.Value) - LiveMatchState.TeamScore(state,1-team.Value);
+        int? margin = LiveMatchState.TeamScore(snapshot ?? state,team.Value) - LiveMatchState.TeamScore(snapshot ?? state,1-team.Value);
         if (!_estimates.TryGetValue(slot,out var cache) ||
-            (cache.Match,cache.Playlist,cache.Time,cache.Margin,cache.Overtime) != (match,playlist,remaining,margin,overtime))
+            (cache.Match,cache.Playlist,cache.Time,cache.Margin,cache.Overtime,cache.Together) != (match,playlist,remaining,margin,overtime,together))
         {
-            cache = (match,playlist,remaining,margin,overtime,_prediction!.Calculate(slot,playlist,match,remaining,margin,overtime));
+            cache = (match,playlist,remaining,margin,overtime,together,_prediction!.Calculate(slot,playlist,match,remaining,margin,overtime,together));
             _estimates[slot]=cache;
         }
         var estimate = cache.Estimate;
@@ -76,9 +89,11 @@ public partial class MainWindow
         bool animate = forecast.Visibility == Visibility.Visible && SystemParameters.ClientAreaAnimation;
         forecast.Visibility = Visibility.Visible;
         string basis = estimate.Similar switch { 0=>"Modell", 1=>"Modell + 1 Spiel", _=>$"Modell + {estimate.Similar} Spiele" };
-        forecast.Text = $"Siegchance ≈ {percent} %  ·  {basis}";
+        string scope = together switch { true => "Team-Siegchance", false => "Siegchance im Duell", _ => "Siegchance" };
+        string history = together switch { true => "gemeinsamen Teamspielen", false => "direkten Duellen", _ => "eigenen Partien" };
+        forecast.Text = $"{scope} ≈ {percent} %  ·  {basis}";
         bar.ToolTip = forecast.ToolTip = "Schätzung aus Tordifferenz und Restzeit. Bei Gleichstand startet das Modell bei 50 %. " +
-            $"Das Modell zählt wie {LiveEstimate.ModelWeight} Spiele. Dazu kommen {estimate.Wins} Siege aus {estimate.Similar} eigenen Partien derselben Playlist " +
+            $"Das Modell zählt wie {LiveEstimate.ModelWeight} Spiele. Dazu kommen {estimate.Wins} Siege aus {estimate.Similar} {history} derselben Playlist " +
             (overtime ? "mit Verlängerung." : "bei gleicher Restzeit und Tordifferenz (ab drei Toren zusammengefasst).");
         bar.Foreground = percent < 40 ? Brushes.IndianRed : percent > 60 ? Brushes.MediumSeaGreen : Brushes.Goldenrod;
         if (bar.Tag is int previous && previous == percent) return;

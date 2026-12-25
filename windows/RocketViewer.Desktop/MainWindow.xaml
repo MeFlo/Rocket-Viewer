@@ -334,7 +334,9 @@
                               <Border x:Name="Badge" Width="32" Height="36" CornerRadius="5" Background="{DynamicResource Hover}">
                                 <StackPanel VerticalAlignment="Center">
                                   <TextBlock x:Name="Letter" Text="{Binding Code}" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
-                                  <TextBlock Text="{Binding Mode}" FontSize="9" Foreground="White" HorizontalAlignment="Center"/>
+                                  <Viewbox MaxWidth="30" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                                    <TextBlock Text="{Binding FinalScore}" FontSize="11" Foreground="White"/>
+                                  </Viewbox>
                                 </StackPanel>
                               </Border>
                               <Border x:Name="Underline" Width="24" Height="3" Margin="0,3,0,0" CornerRadius="1" Background="{Binding Background, ElementName=Badge}" Opacity="0"/>

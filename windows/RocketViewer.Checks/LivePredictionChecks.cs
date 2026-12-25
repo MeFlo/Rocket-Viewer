@@ -33,6 +33,31 @@ internal static class LivePredictionChecks
             model.Calculate("spieler2",2,null,150,1,false).Similar!=0 ||
             model.Calculate("spieler1",10,null,150,1,false).Similar!=0)
             throw new Exception("Spielzeit, aktuelles Spiel oder Playlist bei der Prognose vermischt.");
+        var paired = matches.ToList();
+        foreach (var first in matches.Take(7))
+        {
+            var second = first.DeepClone().AsObject();
+            second["player"]="spieler2";
+            second["stats"]!["Score"]=100;
+            if (first == matches[6])
+            {
+                second["stats"]!["TeamNum"]=1;
+                second["result"]="Niederlage";
+            }
+            paired.Add(second);
+        }
+        var combined = new LivePrediction(paired);
+        var one = combined.Calculate("spieler1",2,null,150,1,false,true);
+        var two = combined.Calculate("spieler2",2,null,150,1,false,true);
+        if (one is not {Similar:6,Wins:6,Points:200} || two is not {Similar:6,Wins:6,Points:50} ||
+            one.Percent != two.Percent || combined.Calculate("spieler1",2,null,150,1,false) != half ||
+            combined.Calculate("spieler2",2,"0",150,1,false,true).Similar != 5)
+            throw new Exception("Gemeinsame Prognose oder persönliche Vergleichswerte falsch.");
+        var duelA = combined.Calculate("spieler1",2,null,150,1,false,false);
+        var duelB = combined.Calculate("spieler2",2,null,150,-1,false,false);
+        if (duelA is not {Similar:1,Wins:1} || duelB is not {Similar:1,Wins:0} ||
+            duelA.Percent + duelB.Percent != 100 || duelA.Percent <= duelB.Percent)
+            throw new Exception("Duellprognose nicht komplementär.");
         var empty = new LivePrediction([]);
         int? Forecast(int seconds,int? lead,bool ot=false) => empty.Calculate("spieler1",2,null,seconds,lead,ot).Percent;
         if (Forecast(300,0)!=50 || Forecast(0,0,true)!=50 || Forecast(100,null)!=null ||

@@ -23,9 +23,10 @@ internal sealed record LiveEstimate(int Matches, double? Points, double? Shots, 
 internal sealed class LivePrediction
 {
     private sealed record Goal(int Remaining, int Change, bool Overtime);
-    private sealed record Game(string Id, bool Won, int? Points, int? Shots, int? Saves,
+    private sealed record Game(string Id, int Team, bool Won, int? Points, int? Shots, int? Saves,
         Goal[]? Timeline, int LastClock, bool Overtime);
     private readonly Dictionary<(string Slot, int Playlist),List<Game>> games = new();
+    private readonly Dictionary<(int Playlist, bool Together),List<Game>> sharedGames = new();
 
     internal LivePrediction(IEnumerable<JsonObject> history)
     {
@@ -49,11 +50,25 @@ internal sealed class LivePrediction
             // A shortened game does not supply a five-minute performance baseline.
             if (lastClock > 300 && !overtime) continue;
             int? Stat(string field) => GameCapture.Integer(stats,field) is int v && v >= 0 ? v : null;
-            var sample = new Game(GameCapture.Str(row,"id")!, result == "Sieg", Stat("Score"), Stat("Shots"),
+            var sample = new Game(GameCapture.Str(row,"id")!, team, result == "Sieg", Stat("Score"), Stat("Shots"),
                 Stat("Saves"), ReadGoals(events,team,row[mixed ? "liveScore" : "finalScore"] as JsonArray),
                 overtime ? 0 : lastClock, overtime);
             if (!games.TryGetValue((slot,playlist),out var group)) games[(slot,playlist)] = group = [];
             group.Add(sample);
+        }
+        foreach (var ((slot, playlist), first) in games)
+        {
+            if (slot != "spieler1" || !games.TryGetValue(("spieler2",playlist),out var second)) continue;
+            var partners = second.ToDictionary(g => g.Id);
+            foreach (var game in first)
+            {
+                if (!partners.TryGetValue(game.Id, out var partner)) continue;
+                bool together = game.Team == partner.Team;
+                if (together != (game.Won == partner.Won)) continue;
+                if (!sharedGames.TryGetValue((playlist,together),out var group))
+                    sharedGames[(playlist,together)] = group = [];
+                group.Add(game);
+            }
         }
     }
 
@@ -77,16 +92,18 @@ internal sealed class LivePrediction
     }
 
     internal LiveEstimate Calculate(string slot, int playlist, string? currentId, int remaining,
-        int? margin, bool overtime)
+        int? margin, bool overtime, bool? together = null)
     {
         var group = games.GetValueOrDefault((slot,playlist));
         int matches=0, similar=0, wins=0;
+        bool opposite = together == false && slot == "spieler2";
+        int? leadForFirst = opposite ? -margin : margin;
         var points = new Average();
         var shots = new Average();
         var saves = new Average();
         foreach (var game in group ?? [])
         {
-            if (game.Id == currentId) continue;
+            if (LiveMatchState.SameMatch(game.Id,currentId)) continue;
             if (!game.Overtime && game.LastClock <= 5 && !overtime)
             {
                 matches++;
@@ -94,7 +111,12 @@ internal sealed class LivePrediction
                 shots.Add(game.Shots);
                 saves.Add(game.Saves);
             }
-            if (game.Timeline == null || margin == null) continue;
+        }
+        // Evaluate shared games once per match from player one's perspective.
+        var history = together.HasValue ? sharedGames.GetValueOrDefault((playlist,together.Value)) : group;
+        foreach (var game in history ?? [])
+        {
+            if (LiveMatchState.SameMatch(game.Id,currentId) || game.Timeline == null || leadForFirst == null) continue;
             if (overtime)
             {
                 if (!game.Overtime || margin != 0) continue;
@@ -105,14 +127,15 @@ internal sealed class LivePrediction
                 int lead = 0;
                 foreach (var goal in game.Timeline)
                     if (!goal.Overtime && goal.Remaining >= remaining) lead += goal.Change;
-                if (Math.Clamp(lead,-3,3) != Math.Clamp(margin.Value,-3,3)) continue;
+                if (Math.Clamp(lead,-3,3) != Math.Clamp(leadForFirst.Value,-3,3)) continue;
             }
             similar++;
             if (game.Won) wins++;
         }
         double progress = Math.Clamp(300-remaining,0,300) / 300d;
-        return new(matches,points.At(progress),shots.At(progress),saves.At(progress),similar,wins,
-            LiveEstimate.Chance(margin,remaining,overtime,wins,similar));
+        var chance = LiveEstimate.Chance(leadForFirst,remaining,overtime,wins,similar);
+        return new(matches,points.At(progress),shots.At(progress),saves.At(progress),similar,
+            opposite ? similar-wins : wins, opposite ? 100-chance : chance);
     }
 
     private struct Average
