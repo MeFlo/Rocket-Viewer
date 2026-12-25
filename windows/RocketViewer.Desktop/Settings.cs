@@ -19,6 +19,9 @@ internal sealed class Settings
     };
     public int GamePort { get; set; } = 49124;
     public bool LightTheme { get; set; }
+    public bool PixooEnabled { get; set; }
+    public string PixooName { get; set; } = "";
+    public int PixooBrightness { get; set; } = 60;
     public bool FullScreen { get; set; }
     public bool AutomaticViews { get; set; } = true;
     public bool ResumeSpotifyAtKickoff { get; set; } = true;
@@ -73,6 +76,8 @@ internal sealed class Settings
 
     internal string? Validate(bool requireAccount)
     {
+        if (PixooEnabled && PixooBrightness is < 1 or > 100)
+            return "Die Pixoo-Helligkeit muss zwischen 1 und 100 liegen.";
         if (!Slots.Contains(Player)) return "Wähle Spieler 1 oder Spieler 2.";
         if (!Uri.TryCreate(Server, UriKind.Absolute, out var address) ||
             (address.Scheme != "https" && !(address.IsLoopback && address.Scheme == "http")) ||

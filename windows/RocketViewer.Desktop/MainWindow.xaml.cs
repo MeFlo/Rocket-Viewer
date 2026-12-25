@@ -72,6 +72,8 @@ public partial class MainWindow : Window
             SettingsResult.Text = "Die gespeicherten Einstellungen konnten nicht gelesen werden.";
         }
         DisplaySettings(_settings);
+        ConfigurePixoo();
+        Closed += (_, _) => _pixoo?.Dispose();
         ApplyAppearance();
         SettingsTab.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => MarkDirty()));
         SettingsTab.AddHandler(PasswordBox.PasswordChangedEvent, new RoutedEventHandler((_, _) => MarkDirty()));
@@ -134,6 +136,9 @@ public partial class MainWindow : Window
     private void DisplaySettings(Settings draft)
     {
         _draft = draft;
+        EnablePixoo.IsChecked = draft.PixooEnabled;
+        PixooDevice.Text = draft.PixooName;
+        PixooLevel.Text = draft.PixooBrightness.ToString();
         RefreshPlayerNames();
         Player.SelectedIndex = draft.Player == "spieler2" ? 1 : 0;
         PlayerOneName.Text = draft.PlayerNames.GetValueOrDefault("spieler1") ?? "";
@@ -197,6 +202,8 @@ public partial class MainWindow : Window
         {
             Player = selected, Token = Token.Password.Trim(), Server = Server.Text.Trim(), Accounts = accounts,
             PlayerNames = ReadNames(), ConfigurationVersion = 1,
+            PixooEnabled = EnablePixoo.IsChecked == true, PixooName = PixooDevice.Text.Trim(),
+            PixooBrightness = ReadPixooLevel(),
             VerifiedPlaylists = playlists, GamePort = _draft.GamePort, Installation = InstallPath.Text.Trim(),
             LightTheme = LightMode.IsChecked == true, FullScreen = Fullscreen.IsChecked == true,
             AutoStart = AutoStart.IsChecked == true, AutomaticViews = AutoViews.IsChecked == true,
@@ -232,6 +239,7 @@ public partial class MainWindow : Window
             SettingsForm.IsEnabled = false;
             await StopClient();
             _settings = _draft = input;
+            ConfigurePixoo();
             DirtyLabel.Visibility = Visibility.Collapsed;
             RefreshPlayerNames();
             ApplyAppearance();
@@ -532,6 +540,9 @@ public partial class MainWindow : Window
         {
             case "UpdateState":
                 _ownMatch.Update(record);
+                if (_pixoo != null && LiveMatchState.TeamScore(_own?.Data, 0) is int blue &&
+                    LiveMatchState.TeamScore(_own?.Data, 1) is int orange)
+                    _pixoo.Show(record.MatchGuid, blue, orange, _ownMatch.Completed);
                 if (record.OwnDisplayName is string name && _settings.PlayerNames.TryAdd(_settings.Player, name))
                 {
                     var nameInput = _settings.Player == "spieler2" ? PlayerTwoName : PlayerOneName;
@@ -560,6 +571,7 @@ public partial class MainWindow : Window
                 if (_activeMatch != record.MatchGuid) break;
                 if(record.Event=="MatchEnded" && record.MatchType is not ("training" or "freeplay"))NotifyResult(record);
                 _ownMatch.End(record.MatchGuid, record.Event == "MatchEnded");
+                if (record.Event == "MatchEnded") _pixoo?.Finish();
                 _activeMatch = null;
                 _lastTouch=null;
                 if (record.MatchGuid is string completedMatch)

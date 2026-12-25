@@ -23,6 +23,7 @@
     <Compile Include="../RocketViewer.Desktop/ReplaySync.cs" Link="ReplaySync.cs"/>
     <Compile Include="../RocketViewer.Desktop/ReplayPlayback.cs" Link="ReplayPlayback.cs"/>
     <Compile Include="../RocketViewer.Desktop/Settings.cs" Link="Settings.cs"/>
+    <Compile Include="../RocketViewer.Desktop/PixooScore.cs" Link="PixooScore.cs"/>
     <Compile Include="../RocketViewer.Desktop/GameCapture.cs" Link="GameCapture.cs"/>
     <Compile Include="../RocketViewer.Desktop/OpponentSeries.cs" Link="OpponentSeries.cs"/>
     <Compile Include="../RocketViewer.Desktop/LiveEventFeed.cs" Link="LiveEventFeed.cs"/>

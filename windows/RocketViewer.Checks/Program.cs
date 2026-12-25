@@ -7,6 +7,33 @@ using System.Text.Json.Nodes;
 using RocketViewer;
 
 RegressionChecks.Run();
+{
+    Require(!JsonSerializer.Deserialize<Settings>("{}", Settings.Json)!.PixooEnabled, "Pixoo bleibt bei alten Einstellungen aus");
+    Require(new Settings { PixooEnabled = true, PixooBrightness = 101 }.Validate(false)!.Contains("Pixoo"), "Pixoo-Helligkeit begrenzen");
+    Require(PixooScore.Brightness(50).SequenceEqual(new byte[] {1,4,0,116,50,170,0,2}), "Pixoo-Helligkeitspaket");
+    byte[] frame = new PixooScore(3, 2, false).Frame();
+    Require(frame.Length == 94 && frame[1] == 90 && frame[3] == 0x44 && frame[9] == 83 &&
+        frame[93] == 2 && BitConverter.ToUInt16(frame,91) == frame.Skip(1).Take(90).Sum(x => (int)x), "Pixoo-Paket und Prüfsumme");
+    Require(frame[32] == 0x50 && frame[68] == 0xa0 && frame[56] == 255, "Pixoo Blau oben, Orange unten, weiße Trennlinie");
+    Require(new PixooScore(10, 2, true).Frame()[56] == 85 && new PixooScore(0, 12, true).Frame()[56] == 170,
+        "Pixoo markiert die Siegerfarbe auch bei zweistelligen Ergebnissen");
+    var before = new PixooScore(2, 2, false);
+    var pixooGoal = new PixooScore(3, 2, false);
+    var finish = pixooGoal with { Final = true };
+    Require(!pixooGoal.AnimationFrom(null).Any() && !pixooGoal.AnimationFrom(pixooGoal).Any() &&
+        !before.AnimationFrom(pixooGoal).Any() && !finish.AnimationFrom(finish).Any() &&
+        !(before with { Final = true }).AnimationFrom(before).Any(), "Pixoo ohne Fehlanimation bei Start, Korrektur, Wiederholung oder Remis");
+    var sparks = pixooGoal.AnimationFrom(before).ToArray();
+    var orange = new PixooScore(2, 3, false).AnimationFrom(before).ToArray();
+    var cup = finish.AnimationFrom(pixooGoal).ToArray();
+    Require(sparks.Length == 10 && orange.Length == 10 && cup.Length == 10 &&
+        sparks[0][87] == 0x43 && orange[0][87] == 0x83 && cup[5][36] == 0x55,
+        "Pixoo-Torfunken und Pokal in Teamfarbe");
+    Require(sparks.Concat(orange).Concat(cup).All(p => p.Length == 94 && p[93] == 2 &&
+        BitConverter.ToUInt16(p, 91) == p.Skip(1).Take(90).Sum(b => (int)b)) &&
+        !sparks.First().SequenceEqual(sparks.Last()) && pixooGoal.Frame().SequenceEqual(frame),
+        "Pixoo-Animation bewegt sich mit gültigen Paketen und lässt den Spielstand unverändert");
+}
 TabLayoutChecks.Run();
 {
     var overviewSeries = Enumerable.Range(0, 20).Select(i => new FormCell(i < 12 ? "N" : "S", "", false)).ToArray();

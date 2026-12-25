@@ -117,3 +117,9 @@ Zuerst den Server mit den bisherigen Compose-Dateien und der neuen Version des O
 ## Noch praktisch prüfen
 
 Mit beiden Rechnern ein Teamspiel, ein Duell und parallele Matches aufzeichnen. Danach eine Verbindung unterbrechen und wiederherstellen, einen Client neu starten und das Spiel schließen. Matchanzahl, verfügbare Zeitbereiche, unbekannte Ergebnisse, Teamzeit, Puffer und Datenbanklast auf dem Pi prüfen. Die bisherige Feldfreigabe bleibt aktiv. Unbekannte API-Felder werden aus Datenschutzgründen weiterhin verworfen.
+
+## Divoom Pixoo 16×16
+
+Kopple den Pixoo über die Windows-Bluetooth-Einstellungen und trenne die Handy-App. Aktiviere in Rocket Viewer unter **Einstellungen** den Schalter **Divoom Pixoo 16×16**. Bei mehreren Geräten trägst du den genauen Bluetooth-Namen ein. Wähle **Speichern und starten** und anschließend **Anzeige testen (3 : 2)**.
+
+Oben steht Blau, unten Orange. Bei einem Tor steigen Funken in der Teamfarbe auf. Am Ende erscheint kurz ein Pokal mit Konfetti, danach zeigt die Trennlinie die Siegerfarbe. Die Testanzeige spielt beide Animationen ab und kehrt nach etwa drei Sekunden zum letzten lokalen Spielstand zurück, sofern einer vorliegt. Zum Trennen den Schalter ausschalten und speichern. Der Pixoo kann das letzte Bild weiter anzeigen.

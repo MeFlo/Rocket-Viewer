@@ -631,6 +631,28 @@
               <CheckBox x:Name="AgainstGoals" Content="Gegentore"/>
               <CheckBox x:Name="OtherGoals" Content="Anderes Match"/>
             </WrapPanel>
+            <CheckBox x:Name="EnablePixoo" Content="Divoom Pixoo 16×16 aktivieren"/>
+            <StackPanel>
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsChecked, ElementName=EnablePixoo}" Value="True">
+                      <Setter Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <TextBlock TextWrapping="Wrap" Text="Pixoo in Windows per Bluetooth koppeln und die Handy-App trennen. Nach dem Speichern erscheint der lokale Spielstand in Blau und Orange."/>
+              <TextBlock Text="Bluetooth-Name (leer für automatische Pixoo-Suche)"/>
+              <TextBox x:Name="PixooDevice" AutomationProperties.Name="Bluetooth-Name"/>
+              <TextBlock Text="Helligkeit in Prozent (1–100)"/>
+              <TextBox x:Name="PixooLevel" MaxLength="3" AutomationProperties.Name="Helligkeit in Prozent"/>
+              <WrapPanel>
+                <Button Content="Anzeige testen (3 : 2)" Click="TestPixoo"/>
+                <TextBlock x:Name="PixooStatus" VerticalAlignment="Center" Margin="8,0"/>
+              </WrapPanel>
+            </StackPanel>
             <TextBlock Text="Windows-Benachrichtigungen"/>
             <WrapPanel>
               <CheckBox x:Name="StreakNotice" Content="Siegesserien ab drei Siegen"/>
