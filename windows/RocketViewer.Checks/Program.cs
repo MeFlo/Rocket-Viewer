@@ -26,6 +26,13 @@ ArenaChecks.Run();
     Require(Tournament.Next(events, noon.AddMinutes(-1))?.Start == noon, "Turnierzeiten in UTC sortieren");
     Require(Tournament.Next(events, noon)?.Start == noon.AddHours(3), "Nur zukünftige EU-Turniere");
     Require(Tournament.Next(events, noon.AddHours(3)) == null, "Kein abgelaufenes Turnier anzeigen");
+    Require(Tournament.WeeklyEstimate(noon.AddHours(1)).Start == noon.AddHours(3), "Werktag ohne 14-Uhr-Termin");
+    Require(Tournament.WeeklyEstimate(noon.AddHours(5)).Start == noon.AddHours(6), "Werktag mit 18-Uhr-Termin");
+    var saturday = noon.AddDays(3);
+    Require(Tournament.WeeklyEstimate(saturday.AddHours(1)).Start == saturday.AddHours(2), "Wochenendtermin um 14 UTC");
+    Require(Tournament.WeeklyEstimate(saturday.AddHours(5)).Start == saturday.AddHours(7), "Wochenende ohne 18-Uhr-Termin");
+    Require(Tournament.WeeklyEstimate(noon.AddHours(9).ToOffset(TimeSpan.FromHours(5))).Start == noon.AddDays(1).AddHours(1),
+        "Nächster Turniertag trotz lokalem Datumswechsel");
 }
 
 static void Require(bool expected, string message)
