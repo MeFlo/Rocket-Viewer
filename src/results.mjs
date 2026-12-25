@@ -5,6 +5,38 @@ const counters = fields.map(key =>
 
 export async function setupResults(db) {
   await db.query("ALTER TABLE match_sources ADD COLUMN IF NOT EXISTS last_players jsonb NOT NULL DEFAULT '{}'::jsonb");
+  await db.query("ALTER TABLE match_sources ADD COLUMN IF NOT EXISTS play_seen boolean NOT NULL DEFAULT false");
+  // Keep the original uploads. A late packet from either recorder can prove
+  // that play started, even after the lobby has disappeared from the history.
+  await db.query(`CREATE OR REPLACE VIEW empty_lobbies AS
+    WITH candidates AS (
+    SELECT m.source, m.match_guid
+    FROM match_sources m
+    GROUP BY m.source, m.match_guid
+    HAVING bool_and(m.match_type IN ('casual','ranked','turnier')
+      AND m.winner IS NULL AND NOT m.play_seen
+      AND (m.ended_at IS NOT NULL OR m.left_at IS NOT NULL)
+      AND coalesce(m.state->'Game'->>'bOvertime','false')='false'
+      AND coalesce(m.state->'Game'->>'bHasWinner','false')='false'
+      AND coalesce((m.state->'Game'->>'TimeSeconds')::numeric,0) IN (0,300)
+      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(m.state->'Game'->'Teams') t
+                      WHERE (t->>'Score')::numeric > 0))
+    )
+    SELECT c.source, c.match_guid FROM candidates c
+    JOIN match_sources m USING (source,match_guid)
+    CROSS JOIN LATERAL (
+      SELECT p->>'TeamNum' AS team, greatest((p->>'Score')::numeric,(p->>'Goals')::numeric,
+        (p->>'Shots')::numeric,(p->>'Saves')::numeric,(p->>'Touches')::numeric,
+        (p->>'Assists')::numeric,(p->>'Demos')::numeric,0)>0 AS active
+      FROM (SELECT value AS p FROM jsonb_each(m.last_players)
+            UNION ALL SELECT value FROM jsonb_array_elements(m.state->'Players')) players
+      WHERE p->>'TeamNum' IN ('0','1')
+    ) roster
+    WHERE NOT EXISTS (SELECT 1 FROM capture_match_events e
+        WHERE e.source=c.source AND e.match_guid=c.match_guid AND e.player IN ('spieler1','spieler2')
+          AND e.event IN ('RoundStarted','BallHit','CrossbarHit','GoalScored'))
+    GROUP BY c.source, c.match_guid
+    HAVING count(DISTINCT roster.team)=1 AND NOT bool_or(roster.active)`);
   await db.query(`CREATE OR REPLACE VIEW resolved_matches AS
     SELECT m.source,m.match_guid,m.player,m.match_type,m.latest_at,m.state_at,m.state,m.winner,m.ended_at,m.left_at,
       other.ended_at AS peer_end, other.winner AS peer_winner, other.state AS peer_state,
@@ -33,6 +65,7 @@ export async function setupResults(db) {
         AND (a.p->>'TeamNum' IS NULL OR v->>'TeamNum' IS NULL OR v->>'TeamNum'=a.p->>'TeamNum')
       HAVING count(*)=1
     ) b ON true
+    WHERE NOT EXISTS (SELECT 1 FROM empty_lobbies l WHERE l.source=m.source AND l.match_guid=m.match_guid)
     UNION ALL
     -- One recorder can identify both accounts. Never create a second session
     -- or count this projection twice when the other uploader reconnects.

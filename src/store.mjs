@@ -49,6 +49,9 @@ export async function migrate(pool) {
     await db.query('BEGIN');
     await db.query('SELECT pg_advisory_xact_lock(721594)');
     await db.query('CREATE TABLE IF NOT EXISTS schema_versions (version integer PRIMARY KEY)');
+    await db.query('CREATE TABLE IF NOT EXISTS windows_updates (required boolean PRIMARY KEY CHECK (required))');
+    await db.query('ALTER TABLE windows_updates ADD COLUMN IF NOT EXISTS target_version text');
+    await db.query('CREATE TABLE IF NOT EXISTS admin_password (singleton boolean PRIMARY KEY CHECK (singleton), salt text NOT NULL, digest text NOT NULL)');
     const installed = await db.query('SELECT coalesce(max(version), 0) as version FROM schema_versions');
     const version = installed.rows[0].version;
     if (version > 2) throw new Error('Das Datenbankschema ist neuer als diese Serverversion.');
@@ -108,6 +111,12 @@ function summarizeBatch(records) {
     }
     if (!matchGuid) continue;
     const match = matches.get(matchGuid) ?? { latestAt: at, matchType };
+    const clock = event === 'ClockUpdatedSeconds' ? data : data.Game;
+    if (['RoundStarted','BallHit','GoalScored','CrossbarHit'].includes(event) ||
+        clock?.bOvertime || clock?.bHasWinner || (clock?.TimeSeconds > 0 && clock.TimeSeconds < 300) ||
+        clock?.Teams?.some(t => t.Score > 0) ||
+        data.Players?.some(p => ['Goals','Score','Shots','Saves','Assists','Touches','Demos'].some(k=>p[k]>0)))
+      match.played = true;
     if (at > match.latestAt) match.latestAt = at;
     if(event==='UpdateState' && data.Players) {
       // A player can disappear before the last snapshot, even within a single upload.
@@ -181,9 +190,10 @@ export async function persistBatch(pool, player, batch) {
     }
     for (const [guid, match] of matches) {
       await db.query(`
-        INSERT INTO match_sources (source,match_guid,player,match_type,latest_at,state_at,state,winner,ended_at,left_at,last_players)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        INSERT INTO match_sources (source,match_guid,player,match_type,latest_at,state_at,state,winner,ended_at,left_at,last_players,play_seen)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
         ON CONFLICT (source, match_guid, player) DO UPDATE SET
+          play_seen = match_sources.play_seen OR excluded.play_seen,
           last_players = CASE WHEN excluded.state_at < match_sources.state_at
             THEN excluded.last_players || match_sources.last_players
             ELSE match_sources.last_players || excluded.last_players END,
@@ -198,7 +208,7 @@ export async function persistBatch(pool, player, batch) {
           ended_at = greatest(match_sources.ended_at, excluded.ended_at),
           left_at = greatest(match_sources.left_at, excluded.left_at)
       `, [source, guid, player, match.matchType, match.latestAt, match.stateAt,
-        match.state, match.winner, match.ended, match.left,JSON.stringify(match.roster??{})]);
+        match.state, match.winner, match.ended, match.left,JSON.stringify(match.roster??{}), Boolean(match.played)]);
     }
     await db.query('COMMIT');
     return true;
@@ -275,7 +285,8 @@ export async function databaseStatus(pool) {
   `);
   const recordings = await pool.query(`
     SELECT source,
-      (SELECT count(DISTINCT match_guid)::int FROM match_sources m WHERE m.source = s.source) AS matches,
+      (SELECT count(DISTINCT match_guid)::int FROM match_sources m WHERE m.source = s.source
+        AND NOT EXISTS (SELECT 1 FROM empty_lobbies l WHERE l.source=m.source AND l.match_guid=m.match_guid)) AS matches,
       (SELECT count(*)::int FROM capture_sessions c WHERE c.source = s.source) AS sessions
     FROM (VALUES ('real'), ('simulation')) s(source)
   `);

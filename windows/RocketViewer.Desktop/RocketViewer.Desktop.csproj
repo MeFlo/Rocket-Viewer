@@ -7,10 +7,12 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>RocketViewer</AssemblyName>
+    <Version>1.1.2</Version>
     <RootNamespace>RocketViewer</RootNamespace>
     <ApplicationIcon>Assets/RocketViewer.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="UpdateKey" Value="$(UpdateKey)" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="RocketLeagueReplayParser" Version="3.20.0" />
     <Resource Include="Assets/RocketViewer.ico" />

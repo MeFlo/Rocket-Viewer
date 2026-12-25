@@ -1,12 +1,45 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { apiServer } from '../src/http-api.mjs';
 import { rebuild } from '../src/analysis.mjs';
 import { migrate } from '../src/store.mjs';
+import { removeLobby } from '../src/remove-lobby.mjs';
+import { gunzipSync } from 'node:zlib';
+
+test('Parallele Analysen teilen die laufende Seite, Live bleibt erreichbar', async t => {
+  let queries = 0;
+  const gate = Promise.withResolvers();
+  const pool = {async query(sql) {
+    if (sql.includes('WITH page')) {
+      queries++;
+      await gate.promise;
+    }
+    return {rows:[]};
+  }};
+  const server = apiServer(pool, {tokens:{spieler1:'alpha',spieler2:'beta'},adminToken:'admin'});
+  t.after(() => { gate.resolve(); server.close(); });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const get = path => fetch('http://127.0.0.1:'+server.address().port+'/api/'+path+'?source=real',
+    {headers:{authorization:'Bearer alpha'},signal:AbortSignal.timeout(5000)});
+  // The ninth read is rejected while all eight slots are occupied.
+  const reads = Array.from({length:9},()=>get('analysis'));
+  assert.equal((await Promise.race(reads)).status,503);
+  assert.equal(queries,1);
+  assert.equal((await get('live')).status,200);
+  gate.resolve();
+  assert.equal((await Promise.all(reads)).filter(r=>r.ok).length,8);
+  assert.equal((await get('analysis')).status,200);
+  assert.equal(queries,2);
+});
 
 test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame Matches einmal', async t => {
   const sql = new PGlite();
@@ -27,7 +60,9 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
 
   const tokens = { spieler1: 'a'.repeat(48), spieler2: 'b'.repeat(48) };
   const adminToken = 'c'.repeat(48);
-  const server = apiServer(pool, { tokens, adminToken });
+  const dir = await mkdtemp(join(tmpdir(), 'rv-release-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const server = apiServer(pool, { tokens, adminToken, updates: pathToFileURL(dir + sep) });
   t.after(() => new Promise(resolve => server.close(resolve)));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -39,6 +74,37 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
     },
     ...(body && { method: 'POST', body: gzipSync(JSON.stringify(body)) }),
   });
+
+  const manifest = '/api/updates/manifest.json';
+  const binary = '/api/updates/RocketViewer.exe';
+  assert.equal((await request(manifest, tokens.spieler1)).status, 404);
+  await writeFile(join(dir, 'manifest.json'), '{"version":"1.2.0","size":11}');
+  await writeFile(join(dir, 'RocketViewer.exe'), 'test-binary');
+  assert.equal((await request(binary, 'invalid')).status, 401);
+  assert.equal((await request(manifest, 'invalid')).status, 401);
+  assert.equal((await (await request(manifest, tokens.spieler1)).json()).version, '1.2.0');
+  assert.equal(await (await request(binary, tokens.spieler2)).text(), 'test-binary');
+  assert.equal((await request('/api/updates/windows.pem', tokens.spieler1)).status, 404);
+  const policy = '/admin/windows-updates?mode=';
+  const required = async () => (await request(manifest, tokens.spieler2)).headers.get('x-rv-update-required');
+  assert.equal((await request(policy+'required', tokens.spieler1, {})).status, 401);
+  assert.equal(await required(), null);
+  assert.equal((await request(policy+'required', adminToken, {})).status, 200);
+  await migrate(pool);
+  assert.equal(await required(), '1');
+  assert.equal((await (await request('/admin/status', adminToken)).json()).updatesRequired, true);
+  const oncePath = policy+'once&version=1.2.0';
+  assert.equal((await request(oncePath, tokens.spieler1, {})).status, 401);
+  assert.equal((await (await request(oncePath, adminToken, {})).json()).updateMode, 'once');
+  await migrate(pool);
+  assert.equal((await request(manifest, tokens.spieler1)).headers.get('x-rv-update-required'), '1');
+  assert.equal(await required(), '1');
+  await writeFile(join(dir, 'manifest.json'), '{"version":"1.2.1","size":11}');
+  assert.equal(await required(), null);
+  assert.equal((await request(oncePath, adminToken, {})).status, 409);
+  assert.equal((await (await request('/admin/status', adminToken)).json()).updateMode, 'optional');
+  assert.equal((await request(policy+'optional', adminToken, {})).status, 200);
+  assert.equal(await required(), null);
 
   const music = '/api/now-playing';
   const track = {title:'Testtitel',artist:'Testgruppe'};
@@ -77,6 +143,8 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   const statusResponse = await request('/admin/status', adminToken);
   assert.equal(statusResponse.status, 200);
   const admin = await statusResponse.json();
+  assert.ok(admin.runtime.rss > 0 && admin.runtime.heapUsed > 0);
+  assert.ok(admin.runtime.history.length <= 360);
   assert.deepEqual(admin.recordings, [
     { source: 'real', matches: 1, sessions: 2 },
     { source: 'simulation', matches: 1, sessions: 1 },
@@ -137,6 +205,29 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal(performance.totals[0].matches,1);
   assert.equal(performance.totals[0].best_goals,2);
   assert.equal((await request('/admin/rebuild',tokens.spieler1,{})).status,401);
+  const postAdmin = (path, password, token) => fetch(origin + '/admin/' + path, {
+    method:'POST', headers:{'content-type':'application/json', authorization:'Bearer '+token},
+    body:JSON.stringify({password})
+  });
+  const password = randomUUID().slice(0, 14);
+  const setup = await (await postAdmin('login', adminToken)).json();
+  assert.equal(setup.setup, true);
+  assert.equal((await postAdmin('password', password, tokens.spieler1)).status, 401);
+  assert.equal((await postAdmin('password', password.slice(0, 13), setup.token)).status, 400);
+  assert.equal((await postAdmin('password', password, setup.token)).status, 200);
+  await migrate(pool);
+  assert.equal((await request('/admin/status', setup.token)).status, 401);
+  assert.equal((await request('/admin/status', adminToken)).status, 401);
+  assert.equal((await postAdmin('login', adminToken)).status, 401);
+  const login = await (await postAdmin('login', password)).json();
+  assert.equal(login.setup, false);
+  assert.equal((await request('/admin/status', login.token)).status, 200);
+  assert.equal((await request(policy+'optional', login.token, {})).status, 200);
+  assert.equal((await request(manifest, tokens.spieler2)).status, 200);
+  assert.equal((await postAdmin('logout', '', login.token)).status, 200);
+  assert.equal((await request('/admin/status', login.token)).status, 401);
+  for (let i=0; i<5; i++) assert.equal((await postAdmin('login','falsch')).status, 401);
+  assert.equal((await postAdmin('login',password)).status, 429);
   await pool.query('DELETE FROM analysis_index');
   await rebuild(pool);
   const restored=await (await request('/api/analysis?source=real',tokens.spieler1)).json();
@@ -281,4 +372,38 @@ test('HTTP-Upload speichert atomar, wiederholt idempotent und führt gemeinsame 
   assert.equal((await pairRows()).length,2);
   assert.deepEqual(await total(),projected);
   assert.equal((await pairForm())[0].state.Game.Teams[0].Score,5);
+
+  const lobbyId = randomUUID(), lateId = randomUUID(), duelId = randomUUID();
+  const lobby = (id, player) => [
+    ['PlayerJoined',{PlayerSlot:player,TeamNum:0}],
+    ['UpdateState',{Game:{TimeSeconds:0,PlaylistId:2,Teams:[{TeamNum:0,Score:0},{TeamNum:1,Score:0}]},
+      Players:[{PlayerSlot:player,TeamNum:0,Score:0},{Participant:2,TeamNum:0,Score:0}]}],
+    ['MatchEnded',{}]
+  ].map(([event,data])=>({event,data,at:fresh,sessionId,matchGuid:id,matchType:'casual'}));
+  const mixedUpload={...batch,id:randomUUID(),records:[...lobby(lobbyId,'spieler1'),...lobby(lateId,'spieler1')]};
+  const duel=lobby(duelId,'spieler2');
+  duel[1].data.Players[1].TeamNum=1;
+  for (const [slot,part] of [['spieler1',mixedUpload],['spieler2',{...batch,id:randomUUID(),records:lobby(lobbyId,'spieler2')}],
+    ['spieler2',{...batch,id:randomUUID(),records:duel}]]) {
+    assert.equal((await request('/api/batches',tokens[slot],part)).status,200);
+  }
+  const historyIds=async()=> (await synced('matches?source=real')).matches.map(m=>m.match_guid);
+  assert.ok(!(await historyIds()).includes(lobbyId));
+  assert.ok(!(await historyIds()).includes(lateId));
+  assert.ok((await historyIds()).includes(duelId));
+  assert.ok(!(await synced('analysis?source=real')).matches.some(m=>m.id===lobbyId));
+  const delayed={...batch,id:randomUUID(),records:[{...lobby(lateId,'spieler2')[0],event:'RoundStarted',data:{}}]};
+  assert.equal((await request('/api/batches',tokens.spieler2,delayed)).status,200);
+  assert.ok((await historyIds()).includes(lateId));
+  await assert.rejects(removeLobby(pool,lateId),/Abbruch/);
+  await assert.rejects(removeLobby(pool,duelId),/Abbruch/);
+  assert.equal(await removeLobby(pool,lobbyId),2);
+  await rebuild(pool,()=>{},true);
+  for (const table of ['match_sources','capture_match_events'])
+    assert.equal((await pool.query(`SELECT * FROM ${table} WHERE match_guid=$1`,[lobbyId])).rows.length,0);
+  assert.equal((await pool.query('SELECT 1 FROM analysis_index WHERE parts ? $1',[lobbyId])).rows.length,0);
+  const kept=(await pool.query('SELECT payload FROM capture_batches WHERE batch_id=$1',[mixedUpload.id])).rows[0];
+  assert.deepEqual(JSON.parse(gunzipSync(kept.payload)).records.map(r=>r.matchGuid),[lateId,lateId,lateId]);
+  assert.ok((await historyIds()).includes(lateId));
+  await assert.rejects(removeLobby(pool,lobbyId),/bereits entfernt/);
 });

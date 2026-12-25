@@ -24,15 +24,25 @@ internal static class LivePredictionChecks
         var unknown=Row(11,true,0);unknown["result"]="Offen";matches.Add(unknown);
         var model=new LivePrediction(matches);
         var half=model.Calculate("spieler1",2,null,150,1,false);
-        if (half is not { Similar:10,Wins:8,Percent:75,Points:200,Shots:2,Saves:1 })
+        if (half is not { Similar:10,Wins:8,Percent:76,Points:200,Shots:2,Saves:1 })
             throw new Exception("Historische Siegchance oder zeitanteiliger Schnitt falsch.");
-        if (model.Calculate("spieler1",2,"0",150,1,false).Percent!=null ||
+        if (model.Calculate("spieler1",2,"0",150,1,false) is not {Similar:9,Wins:7,Percent:74} ||
             model.Calculate("spieler1",2,null,60,1,false).Similar!=0 ||
             model.Calculate("spieler1",2,null,60,0,false).Similar!=10 ||
             model.Calculate("spieler1",2,null,0,0,true).Similar!=0 ||
             model.Calculate("spieler2",2,null,150,1,false).Similar!=0 ||
             model.Calculate("spieler1",10,null,150,1,false).Similar!=0)
-            throw new Exception("Spielzeit, Mindeststichprobe oder Playlist bei der Prognose vermischt.");
+            throw new Exception("Spielzeit, aktuelles Spiel oder Playlist bei der Prognose vermischt.");
+        var empty = new LivePrediction([]);
+        int? Forecast(int seconds,int? lead,bool ot=false) => empty.Calculate("spieler1",2,null,seconds,lead,ot).Percent;
+        if (Forecast(300,0)!=50 || Forecast(0,0,true)!=50 || Forecast(100,null)!=null ||
+            Forecast(120,1)+Forecast(120,-1)!=100 || Forecast(0,1)!=99 || Forecast(0,-1)!=1 ||
+            !(Forecast(20,1)>Forecast(120,1) && Forecast(120,1)>Forecast(300,1) &&
+              Forecast(120,2)>Forecast(120,1) && Forecast(120,1)>50))
+            throw new Exception("Prognose ohne Historie berücksichtigt Spielstand und Restzeit nicht.");
+        if (!(LiveEstimate.Chance(0,150,false,10,10)>LiveEstimate.Chance(0,150,false,1,1) &&
+              LiveEstimate.Chance(0,150,false,1,1)>50 && LiveEstimate.Chance(0,150,false,0,1)<50))
+            throw new Exception("Persönliche Ergebnisse falsch gewichtet.");
         var missing=Row(12,true,1);
         missing["events"]![0]!.AsObject().Remove("clock");
         if (new LivePrediction([missing]).Calculate("spieler1",2,null,150,1,false).Similar!=0)

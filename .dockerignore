@@ -16,3 +16,4 @@ node_modules
 test
 *.sqlite*
 windows/
+.release-keys/

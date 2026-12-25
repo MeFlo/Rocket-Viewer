@@ -3,11 +3,21 @@ using System.Text.Json.Nodes;
 namespace RocketViewer;
 
 internal sealed record LiveEstimate(int Matches, double? Points, double? Shots, double? Saves,
-    int Similar, int Wins)
+    int Similar, int Wins, int? Percent)
 {
-    // One virtual win and loss prevent a small perfect sample from promising certainty.
-    internal int? Percent => Similar < 10 ? null :
-        5 * Math.Clamp((int)Math.Round(20d * (Wins + 1) / (Similar + 2)), 1, 19);
+    internal const int ModelWeight = 10;
+
+    internal static int? Chance(int? margin, int remaining, bool overtime, int wins, int similar)
+    {
+        if (margin is not int lead) return null;
+        // Heuristic for evenly matched teams. The five-second floor allows
+        // for the ball staying in play at 0:00. Overtime is sudden death.
+        double seconds = overtime ? 0 : Math.Clamp(remaining, 0, 300);
+        double scale = 0.65 * Math.Sqrt(305 / (seconds + 5));
+        double baseline = 1 / (1 + Math.Exp(-scale * lead));
+        double blended = (ModelWeight * baseline + wins) / (ModelWeight + similar);
+        return Math.Clamp((int)Math.Round(100 * blended), 1, 99);
+    }
 }
 
 internal sealed class LivePrediction
@@ -70,12 +80,11 @@ internal sealed class LivePrediction
         int? margin, bool overtime)
     {
         var group = games.GetValueOrDefault((slot,playlist));
-        if (group == null) return new(0,null,null,null,0,0);
         int matches=0, similar=0, wins=0;
         var points = new Average();
         var shots = new Average();
         var saves = new Average();
-        foreach (var game in group)
+        foreach (var game in group ?? [])
         {
             if (game.Id == currentId) continue;
             if (!game.Overtime && game.LastClock <= 5 && !overtime)
@@ -102,7 +111,8 @@ internal sealed class LivePrediction
             if (game.Won) wins++;
         }
         double progress = Math.Clamp(300-remaining,0,300) / 300d;
-        return new(matches,points.At(progress),shots.At(progress),saves.At(progress),similar,wins);
+        return new(matches,points.At(progress),shots.At(progress),saves.At(progress),similar,wins,
+            LiveEstimate.Chance(margin,remaining,overtime,wins,similar));
     }
 
     private struct Average

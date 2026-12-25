@@ -66,6 +66,7 @@
                    MaxWidth="310" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
       </Grid>
     </StackPanel>
+    <Button x:Name="UpdateBanner" DockPanel.Dock="Top" Visibility="Collapsed" Click="OpenUpdates" Margin="0,0,0,8"/>
     <Border x:Name="BreakBanner" DockPanel.Dock="Top" Visibility="Collapsed" Style="{StaticResource Card}" Padding="12,6" Margin="0,0,0,10">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Verstanden" Click="DismissBreak"/>
@@ -143,6 +144,8 @@
                   <TextBlock x:Name="OwnStats" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="19"/>
                   <TextBlock x:Name="OwnComparison" Visibility="Collapsed" Margin="0,5,0,0" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                   <TextBlock x:Name="OwnForecast" Visibility="Collapsed" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
+                  <ProgressBar x:Name="OwnChance" Height="6" Margin="0,4,0,0" BorderThickness="0" Background="{DynamicResource Line}"
+                               Visibility="{Binding Visibility, ElementName=OwnForecast}" AutomationProperties.Name="Eigene Siegchance in Prozent"/>
                 </StackPanel>
               </Viewbox>
             </Border>
@@ -180,6 +183,8 @@
                   <TextBlock x:Name="OtherStats" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="19"/>
                   <TextBlock x:Name="OtherComparison" Visibility="Collapsed" Margin="0,5,0,0" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                   <TextBlock x:Name="OtherForecast" Visibility="Collapsed" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryAccent}" TextWrapping="Wrap"/>
+                  <ProgressBar x:Name="OtherChance" Height="6" Margin="0,4,0,0" BorderThickness="0" Background="{DynamicResource Line}"
+                               Visibility="{Binding Visibility, ElementName=OtherForecast}" AutomationProperties.Name="Siegchance des anderen Spielers in Prozent"/>
                 </StackPanel>
               </Viewbox>
             </Border>
@@ -512,6 +517,12 @@
       <TabItem x:Name="SettingsTab" Header="Einstellungen">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel MaxWidth="690" HorizontalAlignment="Left">
+            <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold"/>
+            <WrapPanel Margin="0,6,0,4">
+              <Button x:Name="CheckButton" Content="Nach Updates suchen" Click="CheckUpdates"/>
+              <Button x:Name="InstallButton" Content="Herunterladen und installieren" Click="InstallUpdate" Visibility="Collapsed" Margin="8,0,0,0"/>
+            </WrapPanel>
+            <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Margin="0,0,0,12"/>
             <TextBlock Text="Spielerslot"/>
             <ComboBox x:Name="Player" Margin="0,4,0,11" Padding="5" AutomationProperties.Name="Spielerslot">
               <ComboBoxItem Content="Spieler 1"/>

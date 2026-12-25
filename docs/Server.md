@@ -20,7 +20,7 @@ Docker Compose startet die Node.js-API und PostgreSQL 17. Alle Befehle gehen vom
    | `RV_DB_PASSWORD` | Passwort für die erste Einrichtung der Datenbank |
    | `RV_TOKEN_PLAYER1` | Client mit dem Slot `spieler1` |
    | `RV_TOKEN_PLAYER2` | Client mit dem Slot `spieler2` |
-   | `RV_ADMIN_TOKEN` | Anmeldung an der Verwaltung |
+   | `RV_ADMIN_TOKEN` | Ersteinrichtung und Wiederherstellung des Admin-Zugangs |
    | `RV_LOCAL_PORT` | Lokaler HTTP-Port, standardmäßig `8080` |
 
 4. Starte die Dienste und prüfe den Zustand.
@@ -52,6 +52,21 @@ Der [Spieler-Router](../compose.traefik.yaml) veröffentlicht `/api/` und `/heal
 | [compose.traefik.port.yaml](../compose.traefik.port.yaml) | Zweiter Spielerzugang über `RV_EXTERNAL_DOMAIN` und `TRAEFIK_EXTERNAL_ENTRYPOINT` (Standard `rocketexternal`). Den Port am Proxy konfigurieren. |
 | [compose.traefik.admin.yaml](../compose.traefik.admin.yaml) | Verwaltung unter `/admin` über den Traefik-Einstiegspunkt `rocketadmin`. Setze `RV_ADMIN_ALLOWED_CIDRS` auf das Verwaltungsnetz, in den Beispielen durch das Dokumentationsnetz `192.0.2.0/24` dargestellt. |
 
+### Admin-Passwort
+
+Öffne die Verwaltung über HTTPS oder den lokalen SSH-Tunnel. Gib beim ersten Mal den Wert von `RV_ADMIN_TOKEN` ins Passwortfeld ein. Lege unter **Admin-Passwort festlegen oder ändern** ein eigenes Passwort mit mindestens 14 Zeichen fest. Beim Speichern beendet der Server alle Admin-Sitzungen. Melde dich anschließend mit dem Passwort an. Der Einrichtungstoken bleibt in der Konfiguration, funktioniert aber bei gesetztem Passwort nicht mehr für die Anmeldung.
+
+Die Datenbank speichert einen scrypt-Hash mit zufälligem Salt. Sitzungen enden spätestens nach acht Stunden oder beim Serverneustart. Nach fünf Fehlversuchen innerhalb einer Minute ist die Anmeldung vorübergehend für alle gesperrt.
+
+Falls du das Passwort vergessen hast, kannst du im Compose-Verzeichnis den Zugang auf den Einrichtungstoken zurücksetzen. Nur zur Wiederherstellung ausführen.
+
+```sh
+docker compose exec -T postgres psql -U rocket_viewer -d rocket_viewer -c 'DELETE FROM admin_password'
+docker compose restart server
+```
+
+Lege danach umgehend ein neues Passwort fest.
+
 ### Verwaltung per SSH
 
 Ohne zusätzlichen Admin-Router kannst du auf deinem PC einen SSH-Tunnel zum Server öffnen. Ersetze Benutzer und Hostname. Der rechte Port entspricht `RV_LOCAL_PORT` auf dem Server.
@@ -65,6 +80,18 @@ Lass das Terminal offen und rufe [die Verwaltung über den Tunnel](http://127.0.
 ### Verwaltung über Traefik im Heimnetz
 
 Für den optionalen Admin-Router in Traefiks statischer Konfiguration unter `entryPoints` den Eintrag `rocketadmin` mit `address: ":18080"` anlegen. Den Port in Traefiks Compose-Datei nur an die LAN-Adresse des Servers binden, beispielsweise `192.0.2.10:18080:18080`. Der lokale DNS-Eintrag für `RV_DOMAIN` muss auf die LAN-Adresse zeigen. Keine WAN-Portweiterleitung für diesen Port einrichten. Traefik neu erstellen und den Stack mit der zusätzlichen Admin-Datei starten. Die Verwaltung liegt dann beispielsweise unter `https://rocket.example.org:18080/admin`.
+
+## Leere Lobbys
+
+Eine beendete Lobby mit nur einer erfassten Mannschaft, ohne bestätigten Sieger, Punkte oder Anzeichen für gestartetes Spiel erscheint weder im Formverlauf noch in der Analyse oder Statistik. Der Server berücksichtigt die Aufnahmen beider Spieler. Trifft später ein Anstoß, ein Ballkontakt oder ein anderer Spielnachweis ein, wertet der Server die Partie wieder aus.
+
+Zur gezielten Löschung einer geprüften leeren Lobby nach einer Datenbanksicherung im bestehenden Compose-Projekt diesen Befehl mit der vollständigen Match-ID ausführen.
+
+```sh
+docker compose exec -T server node src/remove-lobby.mjs MATCH_ID
+```
+
+Der Befehl betrifft nur echte Daten und prüft die Lobby erneut. Bei einem zugeordneten Replay oder unvollständigem Analyseindex bricht er ab. Er entfernt die Lobby aus beiden Aufnahmen, Ereignissen, Analyseindex und komprimierten Uploads. Andere Partien und Sitzungsgrenzen bleiben erhalten.
 
 ## Aktualisieren
 

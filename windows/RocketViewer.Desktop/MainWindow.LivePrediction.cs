@@ -15,7 +15,7 @@ public partial class MainWindow
     private void DrawLiveComparison(bool ownLive,JsonObject? ownState,string? ownMatch,
         bool otherLive,JsonObject? otherState,string otherSlot)
     {
-        if (_simulation || (!ownLive && !otherLive))
+        if (!ownLive && !otherLive)
         {
             OwnForecast.Visibility=OtherForecast.Visibility=OwnComparison.Visibility=OtherComparison.Visibility=Visibility.Collapsed;
             return;
@@ -26,11 +26,11 @@ public partial class MainWindow
             _prediction = new LivePrediction(_phaseGames);
             _estimates.Clear();
         }
-        DrawEstimate(ownLive,ownState,ownMatch,_settings.Player,OwnComparison,OwnForecast);
-        DrawEstimate(otherLive,otherState,GameCapture.Str(_other,"matchGuid"),otherSlot,OtherComparison,OtherForecast);
+        DrawEstimate(ownLive,ownState,ownMatch,_settings.Player,OwnComparison,OwnForecast,OwnChance);
+        DrawEstimate(otherLive,otherState,GameCapture.Str(_other,"matchGuid"),otherSlot,OtherComparison,OtherForecast,OtherChance);
     }
 
-    private void DrawEstimate(bool active,JsonObject? state,string? match,string slot,TextBlock comparison,TextBlock forecast)
+    private void DrawEstimate(bool active,JsonObject? state,string? match,string slot,TextBlock comparison,TextBlock forecast, ProgressBar bar)
     {
         var game = state?["Game"] as JsonObject;
         var player = FindPlayer(state,slot);
@@ -64,16 +64,30 @@ public partial class MainWindow
         Compare("Shots","Schüsse",estimate.Shots,"+0.0;-0.0;0");
         Compare("Saves","Paraden",estimate.Saves,"+0.0;-0.0;0");
         comparison.Text = differences.Count>0 ? "vs. Ø   "+string.Join("  ·  ",differences) :
-            "Vergleich ab 5 vollständigen Partien";
+            estimate.Matches < 5 ? $"Leistungsvergleich · {estimate.Matches}/5 vollständige Spiele" : "Leistungswerte fehlen";
         comparison.ToolTip = $"Differenz zum zeitanteiligen Durchschnitt aus bis zu {estimate.Matches} Spielen derselben Playlist. " +
             "Nach der halben Spielzeit wird mit der Hälfte des üblichen Endwerts verglichen.";
-        comparison.Visibility = !overtime && remaining<=270 ? Visibility.Visible : Visibility.Collapsed;
-        forecast.Visibility = margin==null ? Visibility.Collapsed : Visibility.Visible;
-        forecast.Text = estimate.Percent is int percent ? $"Siegchance ≈ {percent} %  ·  {estimate.Similar} Vergleiche" :
-            $"Siegchance offen  ·  {estimate.Similar}/10 Vergleiche";
-        forecast.ToolTip = $"{estimate.Wins} Siege in {estimate.Similar} eigenen Partien derselben Playlist " +
-            (overtime ? "mit Verlängerung." : "bei gleicher Restzeit und Tordifferenz (ab drei Toren zusammengefasst).") +
-            " Die Schätzung wird um je einen Sieg und eine Niederlage geglättet und auf 5 Prozentpunkte gerundet.";
+        comparison.Visibility = !_simulation && !overtime && remaining<=270 ? Visibility.Visible : Visibility.Collapsed;
+        if (estimate.Percent is not int percent)
+        {
+            forecast.Visibility = Visibility.Collapsed;
+            return;
+        }
+        bool animate = forecast.Visibility == Visibility.Visible && SystemParameters.ClientAreaAnimation;
+        forecast.Visibility = Visibility.Visible;
+        string basis = estimate.Similar switch { 0=>"Modell", 1=>"Modell + 1 Spiel", _=>$"Modell + {estimate.Similar} Spiele" };
+        forecast.Text = $"Siegchance ≈ {percent} %  ·  {basis}";
+        bar.ToolTip = forecast.ToolTip = "Schätzung aus Tordifferenz und Restzeit. Bei Gleichstand startet das Modell bei 50 %. " +
+            $"Das Modell zählt wie {LiveEstimate.ModelWeight} Spiele. Dazu kommen {estimate.Wins} Siege aus {estimate.Similar} eigenen Partien derselben Playlist " +
+            (overtime ? "mit Verlängerung." : "bei gleicher Restzeit und Tordifferenz (ab drei Toren zusammengefasst).");
+        bar.Foreground = percent < 40 ? Brushes.IndianRed : percent > 60 ? Brushes.MediumSeaGreen : Brushes.Goldenrod;
+        if (bar.Tag is int previous && previous == percent) return;
+        bar.Tag = percent;
+        double from = bar.Value;
+        bar.Value = percent;
+        bar.BeginAnimation(ProgressBar.ValueProperty, animate
+            ? new DoubleAnimation(from,percent,TimeSpan.FromMilliseconds(280)) { FillBehavior=FillBehavior.Stop }
+            : null);
     }
 
     private void AnimateGoalStats(CaptureRecord record,JsonObject? contact)

@@ -23,6 +23,7 @@
     .card { padding: clamp(.85rem, 3vw, 1.35rem); border: 1px solid var(--border); background: var(--panel); border-radius: .4rem; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
     .wide { margin-top: .75rem; }
+    #ram-chart { width: 100%; height: 6rem; }
     .value { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .muted, th { color: var(--muted); }
     .actions { display: flex; align-items: flex-end; gap: .55rem; flex-wrap: wrap; }
@@ -56,18 +57,46 @@
     <section id="login" class="card" aria-labelledby="login-title">
       <h2 id="login-title">Administrator anmelden</h2>
       <form class="actions">
-        <label><span>Admin-Token</span>
-          <input id="token" type="password" maxlength="128" minlength="32" autocomplete="off" required>
+        <label><span>Admin-Passwort</span>
+          <input id="token" type="password" maxlength="256" autocomplete="current-password" required>
         </label>
         <button type="submit">Anmelden</button>
       </form>
+      <p class="muted">Zur Ersteinrichtung einmal den bisherigen Admin-Token eingeben und anschließend ein Passwort festlegen.</p>
     </section>
     <p id="status" role="status" class="muted"></p>
     <div id="dashboard" hidden>
+      <details class="card" id="credentials">
+        <summary>Admin-Passwort festlegen oder ändern</summary>
+        <form class="actions" id="passwordForm">
+          <label><span>Neues Passwort (mindestens 14 Zeichen)</span>
+            <input id="password" type="password" autocomplete="new-password" minlength="14" maxlength="256" required>
+          </label>
+          <label><span>Passwort wiederholen</span>
+            <input id="repeat" type="password" autocomplete="new-password" minlength="14" maxlength="256" required>
+          </label>
+          <button type="submit">Speichern</button>
+        </form>
+        <p id="passwordResult" role="status">Beim Speichern werden alle Admin-Sitzungen beendet und der bisherige Admin-Token deaktiviert.</p>
+      </details>
+      <section class="card">
+        <h2>Windows-App</h2>
+        <p id="updateMode"></p>
+        <p class="muted">Ab Version 1.1.1 installieren beide PCs neue Versionen automatisch und starten Rocket Viewer außerhalb laufender Matches neu.</p>
+        <button id="updateOnce" type="button" disabled>Nur aktuelle Version installieren</button>
+        <button id="updateToggle" type="button" disabled>Alle Versionen automatisch installieren</button>
+      </section>
       <section class="grid" aria-label="Serverstatus">
         <article class="card"><h2>Datenbank</h2><p id="db" class="value">–</p></article>
         <article class="card"><h2>Upload-Speicher</h2><p id="storage" class="value">–</p></article>
         <article class="card"><h2>Aktive Uploads</h2><p id="uploads" class="value">–</p></article>
+      </section>
+      <section class="card wide" aria-labelledby="runtime-title">
+        <h2 id="runtime-title">API-Prozess · Letzte sechs Stunden</h2>
+        <p id="memory" class="value">–</p>
+        <p id="cpu" class="muted"></p>
+        <canvas id="ram-chart" width="1000" height="100" aria-label="RAM-Verlauf des API-Prozesses"></canvas>
+        <p id="ram-period" class="muted"></p>
       </section>
       <section class="card wide" aria-labelledby="players-title">
         <h2 id="players-title">Spielerverbindungen</h2>

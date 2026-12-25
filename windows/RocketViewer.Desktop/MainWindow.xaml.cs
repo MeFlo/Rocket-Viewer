@@ -72,6 +72,9 @@ public partial class MainWindow : Window
             SettingsResult.Text = "Die gespeicherten Einstellungen konnten nicht gelesen werden.";
         }
         DisplaySettings();
+        ReadUpdatePlacement(background);
+        UpdateTitle.Text = "Rocket Viewer · Version " + LocalVersion.ToString(3);
+        _ = MonitorUpdates();
         if (_settings.Validate(requireAccount: true) is null) _ = StartClient(false);
         else Select(SettingsTab);
         if (!background) ShowDashboard();
@@ -80,6 +83,7 @@ public partial class MainWindow : Window
     private void ShowDashboard()
     {
         if (!IsVisible) Show();
+        if (RestoreUpdatePlacement()) return;
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }

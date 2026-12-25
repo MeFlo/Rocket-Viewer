@@ -1,4 +1,5 @@
 import { mergeGoals } from './results.mjs';
+import { PLAYER_SLOTS } from './protocol.mjs';
 import { gunzipSync } from 'node:zlib';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -61,17 +62,17 @@ export async function rebuild(pool, progress=()=>{}, force=false) {
   // Keyset scan in small chunks, one worker, no transaction across batches.
   let cursor = ['', '', '00000000-0000-0000-0000-000000000000'];
   while (true) {
-    const {rows} = await pool.query(`SELECT b.* FROM capture_batches b
+    const {rows} = await pool.query(`SELECT b.source,b.player,b.batch_id,b.payload FROM capture_batches b
       LEFT JOIN analysis_index i USING(source,player,batch_id)
       WHERE (b.source,b.player,b.batch_id)>($1,$2,$3) AND ($5 OR i.revision IS DISTINCT FROM $4)
-      ORDER BY b.source,b.player,b.batch_id LIMIT 16`,[...cursor,revision,force]);
+      ORDER BY b.source,b.player,b.batch_id LIMIT 8`,[...cursor,revision,force]);
     if (!rows.length) return;
     for (const row of rows) {
       await indexBatch(pool,row.player,JSON.parse(gunzipSync(row.payload)));
       cursor = [row.source,row.player,row.batch_id];
     }
     progress(rows.length);
-    await sleep(50);
+    await sleep(25);
   }
 }
 
@@ -129,6 +130,33 @@ export function timeline(parts,player) {
     late:joins.some(j=>events.some(e=>e.event==='RoundStarted' && e.at<j.at))};
 }
 
+// A page can contain over 100,000 index fragments. Release raw clocks and
+// packet boundaries between groups, retaining only the computed timelines.
+async function loadTimelines(pool, source, ids, timelines) {
+  const {rows} = await pool.query(`SELECT player,parts FROM analysis_index
+    WHERE source=$1 AND parts ?| $2::text[]`,[source,ids]);
+  const index = new Map();
+  for (const {player,parts} of rows) {
+    for (const [id,list] of Object.entries(parts)) {
+      if (!ids.includes(id)) continue;
+      const key = player+id;
+      if (!index.has(key)) index.set(key,[]);
+      index.get(key).push(...list);
+    }
+  }
+  for (const id of ids) for (const player of PLAYER_SLOTS) {
+    const parts = index.get(player+id);
+    if (!parts) continue;
+    const info = timeline(parts,player);
+    const gapTimes = [];
+    for (let i=1;i<parts.length;i++){
+      if(Date.parse(parts[i].start)-Date.parse(parts[i-1].end)>2000)
+        gapTimes.push([parts[i-1].end,parts[i].start]);
+    }
+    timelines.set(player+id,{info,gapTimes});
+  }
+}
+
 export async function report(pool,source,offset) {
   const {rows} = await pool.query(`WITH page AS (
     SELECT match_guid,max(latest_at) AS latest FROM viewer_history WHERE source=$1
@@ -140,16 +168,10 @@ export async function report(pool,source,offset) {
       AND m.origin='live+replay'
     WHERE m.source=$1 ORDER BY page.latest DESC,m.match_guid,m.player`,[source,offset]);
   const ids = [...new Set(rows.map(r=>r.match_guid))];
-  const index = new Map();
-  if (ids.length) {
-    const {rows:chunks} = await pool.query(`SELECT player,parts FROM analysis_index
-      WHERE source=$1 AND parts ?| $2::text[]`,[source,ids]);
-    for (const {player,parts} of chunks) for (const [id,list] of Object.entries(parts)) {
-      const key = player+id;
-      if (!index.has(key)) index.set(key,[]);
-      index.get(key).push(...list);
-    }
-  }
+  const timelines = new Map();
+  const liveIds = [...new Set(rows.filter(r=>r.origin!=='replay').map(r=>r.match_guid))];
+  for (let i=0;i<liveIds.length;i+=5)
+    await loadTimelines(pool,source,liveIds.slice(i,i+5),timelines);
   const matches = rows.map(r=>{
     const others = rows.filter(o=>o.match_guid===r.match_guid);
     const winners = [...new Set(others.map(o=>o.winner).filter(w=>w===0 || w===1))];
@@ -172,14 +194,10 @@ export async function report(pool,source,offset) {
     const finished = others.some(o=>o.ended_at);
     const left = r.left_at && (!r.state_at || r.left_at>=r.state_at);
     const result = winners.length===1 && [0,1].includes(team) ? team===winners[0]?'Sieg':'Niederlage':'Offen';
-    const parts=index.get(r.player+r.match_guid)??[];
-    const info = timeline(parts,r.player);
+    const stored = timelines.get(r.player+r.match_guid);
+    const info = stored?.info ?? timeline([],r.player);
     info.supplemented=Boolean(p && Object.keys(p).some(key=>r.state?.Players?.find(n=>n.PlayerSlot===r.player)?.[key]!==p[key]));
-    info.gapTimes=[];
-    for (let i=1;i<parts.length;i++){
-      if(Date.parse(parts[i].start)-Date.parse(parts[i-1].end)>2000)
-        info.gapTimes.push([parts[i-1].end,parts[i].start]);
-    }
+    info.gapTimes=stored?.gapTimes ?? [];
     const finalState = r.replay_state ?? (r.ended_at && (r.winner != null || r.peer_winner == null) ? r.state : r.peer_state);
     const finalScore = [0,1].map(side => finalState?.Game?.Teams?.find(t => t.TeamNum === side)?.Score);
     if (r.origin==='live+replay') {

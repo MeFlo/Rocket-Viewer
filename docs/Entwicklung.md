@@ -27,7 +27,7 @@
 
 ## HTTP-API
 
-Die folgenden Pfade beziehen sich auf den Rocket-Viewer-Server. Der lokale WebSocket des Spiels ist eine separate Schnittstelle. Für `/api/` erwartet der Server den Header `Authorization: Bearer <Spielertoken>`. Für Status und Neuberechnung unter `/admin/` verwende stattdessen den Admin-Token.
+Die folgenden Pfade beziehen sich auf den Rocket-Viewer-Server. Der lokale WebSocket des Spiels ist eine separate Schnittstelle. Für `/api/` erwartet der Server den Header `Authorization: Bearer <Spielertoken>`. Für die Verwaltung liefert `POST /admin/login` mit dem JSON-Feld `password` einen Sitzungstoken im Feld `token`. Verwende ihn als Bearer-Token für die Admin-Anfragen und beende die Sitzung mit `POST /admin/logout`.
 
 | Methode und Pfad | Zweck |
 | --- | --- |

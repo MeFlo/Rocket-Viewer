@@ -46,3 +46,18 @@ test('Teamzeit ist die Schnittmenge der Aufnahmen. Duelle und widersprüchliche 
   assert.equal(duel[1].result,'Offen');
   assert.equal(duel[0].sharedSeconds,undefined);
 });
+test('Analyse lädt kleine Gruppen und übernimmt Pakete über Gruppengrenzen nur einmal',async()=>{
+  const rows=Array.from({length:12},(_,i)=>({match_guid:'id'+i,player:'spieler1',origin:'live'}));
+  const parts=Object.fromEntries(rows.map(r=>[r.match_guid,project(records()).id]));
+  const groups=[];
+  const pool={query:async(sql,params)=>{
+    if(sql.includes('WITH page'))return {rows};
+    if(!sql.includes('analysis_index'))return {rows:[]};
+    groups.push(params[1].length);
+    return {rows:[{player:'spieler1',parts}]};
+  }};
+  const result=await report(pool,'real',0);
+  assert.deepEqual(groups,[5,5,2]);
+  assert.equal(result.matches.length,12);
+  assert.ok(result.matches.every(m=>m.events.length===5 && m.active===3));
+});

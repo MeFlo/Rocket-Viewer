@@ -16,10 +16,10 @@ const aggregates = columns.flatMap(([id]) => [
   `percentile_cont(0.5) WITHIN GROUP (ORDER BY ${id}) AS ${id}_median`,
 ]);
 
-export async function statistics(pool, source, days, category, samples = false) {
+export async function statistics(pool, source, days, category, samples = false, totalsOnly = false) {
   const { rows } = await pool.query(`
     WITH included AS (
-      SELECT *,
+      SELECT player, match_guid, origin, personal,
         COALESCE(ended_at, peer_end, left_at) AS finished_at
       FROM viewer_matches
       WHERE source = $1 AND match_type NOT IN ('training','freeplay') AND ($3::text IS NULL OR match_type = $3)
@@ -40,9 +40,13 @@ export async function statistics(pool, source, days, category, samples = false) 
       FROM included m
       LEFT JOIN settled USING (match_guid)
     )
-    SELECT player, body, grouping(body) AS without_body, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+    SELECT player, ${totalsOnly ? 'NULL::text AS body, 1 AS without_body, NULL::text AS day' :
+      "body, grouping(body) AS without_body, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day"},
       max(goals) AS best_goals,
-      ${samples ? 'json_agg(json_build_object(\'guid\', match_guid, \'goals\', goals, \'shots\', shots, \'assists\', assists, \'saves\', saves, \'points\', points)) AS samples,' : ''}
+      ${samples && !totalsOnly ? `CASE WHEN grouping(body)=1 AND grouping(to_char(finished_at AT TIME ZONE 'UTC','YYYY-MM-DD'))=1
+        THEN (SELECT json_agg(json_build_object('guid', s.match_guid, 'goals', s.goals, 'shots', s.shots,
+          'assists', s.assists, 'saves', s.saves, 'points', s.points)) FROM outcomes s WHERE s.player = outcomes.player)
+        END AS samples,` : ''}
       (array_agg(match_guid ORDER BY finished_at DESC,match_guid))[1] AS latest,
       coalesce(array_position(array_agg((team=winner) IS TRUE ORDER BY finished_at DESC,match_guid),false)-1,count(*)::int) AS streak,
       count(*)::int AS matches,
@@ -52,7 +56,7 @@ export async function statistics(pool, source, days, category, samples = false) 
       count(*) FILTER (WHERE team IS NULL OR winner IS NULL)::int AS unknown,
       ${aggregates.join(', ')}
     FROM outcomes
-    GROUP BY GROUPING SETS ((player), (player, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')), (player, body))
+    GROUP BY ${totalsOnly ? 'player' : "GROUPING SETS ((player), (player, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')), (player, body))"}
     ORDER BY player, day NULLS FIRST
   `, [source, days, category]);
   const general = rows.filter(row => row.without_body === 1)

@@ -1,4 +1,6 @@
 # Rocket Viewer für Windows
+Anleitung für [Windows-Updates über den eigenen Server](../docs/Windows-Updates.md).
+
 
 Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt sich über den Windows-Infobereich wieder öffnen. Für gemeinsame Statistiken brauchst du einen [Rocket-Viewer-Server](../docs/Server.md) und einen Spielertoken.
 
@@ -26,7 +28,7 @@ Wenn Spotify eine Windows-Mediensitzung bereitstellt, zeigt Rocket Viewer oben r
 
 ## Live-Prognosen und Arenen
 
-- **Live** zeigt die geschätzte Siegchance pro Spieler ab zehn vergleichbaren früheren Partien derselben Playlist. Dafür zählt die Tordifferenz zur aktuellen Restzeit. Führungen ab drei Toren und Rückstände ab drei Toren werden jeweils zusammengefasst. Verlängerungen werden separat betrachtet. Die Schätzung ergänzt rechnerisch je einen Sieg und eine Niederlage und rundet auf fünf Prozentpunkte. Spiele mit unvollständiger Torfolge scheiden aus.
+- **Live** zeigt die geschätzte Siegchance ab dem ersten Match mit bekanntem Team, Spielstand und Spieluhr. Das Modell nimmt gleich starke Teams an. Bei Gleichstand startet es mit 50 %. Je weniger Zeit bleibt, desto stärker wirkt die Tordifferenz. Der Modellwert zählt wie zehn Spiele. Jeder vergleichbare frühere Sieg erhöht den Zähler um eins, jede Vergleichspartie den Nenner um eins. Für die persönliche Historie zählen dieselbe Playlist und die Tordifferenz bei gleicher Restzeit. Führungen ab drei Toren und Rückstände ab drei Toren werden jeweils zusammengefasst. Verlängerungen zählen separat. Die Simulation verwendet nur das Modell. Die Anzeige ist eine Orientierung, die Modellparameter sind nicht empirisch kalibriert.
 - Nach 30 Sekunden vergleicht die App Punkte, Schüsse und Paraden mit dem zeitanteiligen Durchschnitt aus mindestens fünf regulär ausgespielten Partien. Zur Halbzeit zählt die Hälfte des durchschnittlichen Endwerts. Bei Toren zeigt die Animation die gemeldete Geschwindigkeit und bei zugeordnetem Ballkontakt zusätzlich Entfernung und Winkel.
 - Nach drei lokal beobachteten Niederlagen in Folge empfiehlt die App einmal pro Serie eine Pause. Das funktioniert auch offline. Ein Sieg, ein Abbruch, eine neue Sitzung oder mehr als 30 Minuten Abstand unterbrechen die Serie.
 - **Statistik → Arenen** vergleicht die Siegquoten je Spieler aus der geladenen Historie, inklusive zugeordneter Replays. Lieblings- und Angstarenen erscheinen ab zwei Arenen mit je fünf entschiedenen Matches und unterschiedlichen Siegquoten. Varianten zählen separat.
