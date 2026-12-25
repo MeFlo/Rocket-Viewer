@@ -18,6 +18,15 @@ TabLayoutChecks.Run();
 }
 LivePredictionChecks.Run();
 ArenaChecks.Run();
+{
+    string Item(string region, int hour) =>
+        $"<li class=\"rlg-tournament__item\"><h2>2v2</h2><span data-time=\"2026-07-01 {hour}:00:00\"></span><a data-region=\"{region}\"></a></li>";
+    var events = Tournament.Parse(Item("EU", 15) + Item("US", 13) + Item("EU", 12));
+    var noon = new DateTimeOffset(2026, 7, 1, 12, 0, 0, TimeSpan.Zero);
+    Require(Tournament.Next(events, noon.AddMinutes(-1))?.Start == noon, "Turnierzeiten in UTC sortieren");
+    Require(Tournament.Next(events, noon)?.Start == noon.AddHours(3), "Nur zukünftige EU-Turniere");
+    Require(Tournament.Next(events, noon.AddHours(3)) == null, "Kein abgelaufenes Turnier anzeigen");
+}
 
 static void Require(bool expected, string message)
 {

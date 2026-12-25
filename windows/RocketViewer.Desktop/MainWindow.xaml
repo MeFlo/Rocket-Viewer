@@ -58,6 +58,9 @@
           </DockPanel>
         </Border>
       </Grid>
+      <TextBlock Name="TournamentInfo" Text="EU-Turniere werden geladen …" Margin="0,6,0,0"
+                 Foreground="{DynamicResource SecondaryAccent}" FontWeight="SemiBold" TextWrapping="Wrap"
+                 ToolTip="Quelle: RL Garage · Ortszeit dieses PCs · Aktualisierung alle 30 Minuten"/>
       <Grid Margin="0,5,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Grid.Column="1" Orientation="Horizontal">

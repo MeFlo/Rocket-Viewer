@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         ReadUpdatePlacement(background);
         UpdateTitle.Text = "Rocket Viewer · Version " + LocalVersion.ToString(3);
         _ = MonitorUpdates();
+        _ = MonitorTournaments();
         if (_settings.Validate(requireAccount: true) is null) _ = StartClient(false);
         else Select(SettingsTab);
         if (!background) ShowDashboard();
