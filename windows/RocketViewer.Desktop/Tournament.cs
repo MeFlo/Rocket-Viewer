@@ -23,6 +23,25 @@ internal sealed record Tournament(DateTimeOffset Start, string Mode)
         return request.ExitCode == 0 ? Parse(html) : [];
     }
 
+    // Kept for compatibility with earlier clients and regression checks. Never use as a live schedule.
+    // Epic Games, EU schedule in UTC. Special events can differ from this weekly plan.
+    // https://www.epicgames.com/help/c-37599050/c-32343914/a16700419
+    internal static Tournament WeeklyEstimate(DateTimeOffset now)
+    {
+        var day = new DateTimeOffset(now.UtcDateTime.Date);
+        bool weekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        foreach (int hour in new[] {13,14,15,17,18,19,21})
+        {
+            if ((hour == 14 && !weekend) || (hour == 18 && weekend)) continue;
+            var start = day.AddHours(hour);
+            if (start > now) return new(start, hour switch {
+                13 => "Extra-Modus", 15 or 19 => "2v2 Soccar", 17 or 21 => "3v3 Soccar",
+                _ => "Soccar oder Heatseeker"
+            });
+        }
+        return new(day.AddDays(1).AddHours(13),"Extra-Modus");
+    }
+
     internal (string Text, int MinutesThreshold) Countdown(DateTimeOffset now)
     {
         var remaining = Start - now;
