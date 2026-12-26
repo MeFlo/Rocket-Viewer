@@ -65,6 +65,12 @@ internal sealed class Settings
         return settings;
     }
 
+    internal bool RequiresRestart(Settings other) =>
+        Server.TrimEnd('/') != other.Server.TrimEnd('/') || Token != other.Token ||
+        Player != other.Player || GamePort != other.GamePort ||
+        !Accounts.OrderBy(x => x.Key).SequenceEqual(other.Accounts.OrderBy(x => x.Key)) ||
+        !VerifiedPlaylists.OrderBy(x => x.Key).SequenceEqual(other.VerifiedPlaylists.OrderBy(x => x.Key));
+
     internal Uri GameEndpoint => new($"ws://127.0.0.1:{GamePort}");
 
     internal string WidgetLabel(string key) => key switch

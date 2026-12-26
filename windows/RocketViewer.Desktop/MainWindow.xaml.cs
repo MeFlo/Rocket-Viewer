@@ -167,7 +167,7 @@ public partial class MainWindow : Window
 
     }
 
-    private void ApplyAppearance()
+    private void ApplyAppearance(bool updateWindow = true)
     {
         string[] colors = _settings.LightTheme
             ? ["#F2F5FB", "#FFFFFF", "#19243A", "#415575", "#17458D", "#BBC9DE", "#9B4210", "#E1E9F7", "#D1E2FA"]
@@ -176,6 +176,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < keys.Length; i++)
             Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         Analytics.ThemeChanged();
+        if (!updateWindow) return;
         WindowStyle = _settings.FullScreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         WindowState = _settings.FullScreen ? WindowState.Maximized : WindowState.Normal;
     }
@@ -236,15 +237,31 @@ public partial class MainWindow : Window
                 return;
             }
             input.Save();
-            SettingsForm.IsEnabled = false;
-            await StopClient();
+            var previous = _settings;
+            bool restart = _client == null || previous.RequiresRestart(input);
+            if (restart)
+            {
+                SettingsForm.IsEnabled = false;
+                await StopClient();
+            }
             _settings = _draft = input;
-            ConfigurePixoo();
+            if (previous.PixooEnabled != input.PixooEnabled || previous.PixooName != input.PixooName ||
+                previous.PixooBrightness != input.PixooBrightness) ConfigurePixoo();
             DirtyLabel.Visibility = Visibility.Collapsed;
-            RefreshPlayerNames();
-            ApplyAppearance();
-            SettingsResult.Text = _settings.Validate(requireAccount: true) ?? "Gespeichert. Verbindung wird aufgebaut.";
-            await StartClient(false);
+            if (!previous.PlayerNames.OrderBy(x => x.Key).SequenceEqual(input.PlayerNames.OrderBy(x => x.Key)))
+            {
+                RefreshPlayerNames();
+                Analytics.RefreshNames(input);
+                ApplyHistory();
+            }
+            bool fullscreenChanged = previous.FullScreen != input.FullScreen;
+            if (fullscreenChanged || previous.LightTheme != input.LightTheme) ApplyAppearance(fullscreenChanged);
+            SettingsResult.Text = "Gespeichert.";
+            if (restart)
+            {
+                SettingsResult.Text = input.Validate(requireAccount: !_simulation) ?? "Gespeichert. Verbindung wird aufgebaut.";
+                await StartClient(_simulation);
+            }
             _settings.ApplyAutoStart();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -386,6 +403,7 @@ public partial class MainWindow : Window
         {
             await StopClient();
             _simulation = simulation;
+            DrawServerStatus("Verbinde …");
             _seenGoals.Clear(); _goalSamples.Clear(); _shots.Clear(); _lastGoal=_shownGoal=_peerGoal=_pendingGoal=null; _lastReportedImpact=_lastConfirmedImpact=null; _lastTouch=null; _remoteGoal=false; HideGoalNotice();
             SimulationButton.Content = simulation ? "Simulation beenden" : "Simulation starten";
             OfflineButton.IsEnabled = simulation;
@@ -393,6 +411,7 @@ public partial class MainWindow : Window
             if (_settings.Validate(requireAccount: !simulation) is string invalid)
             {
                 Diagnostics.Text = invalid;
+                DrawServerStatus("Einrichtung erforderlich");
                 return;
             }
             Reports.Configure(_settings,simulation);
@@ -759,10 +778,22 @@ public partial class MainWindow : Window
         _ => GameCapture.Str(player, "DisplayName") ?? (GameCapture.Integer(player, "Participant") is int number ? $"Teilnehmer {number}" : "Spieler im Match")
     };
 
+    private void DrawServerStatus(string status)
+    {
+        ServerIndicator.Text = $"● Server · {status}";
+        ServerIndicator.Foreground = status switch
+        {
+            "Verbunden" => _settings.LightTheme ? Brushes.DarkGreen : Brushes.LightGreen,
+            "Verbinde …" or "Einrichtung erforderlich" => (Brush)FindResource("SecondaryAccent"),
+            _ => _settings.LightTheme ? Brushes.Firebrick : Brushes.Salmon
+        };
+    }
+
     private void DrawStatus(ClientStatus status)
     {
         _serverStatus = status.Server;
-        HeaderStatus.Text = $"{(_simulation ? "Simulation" : "Rocket League")}   ·   {status.Local}   ·   Server: {status.Server}";
+        HeaderStatus.Text = $"{(_simulation ? "Simulation" : "Rocket League")}   ·   {status.Local}";
+        DrawServerStatus(status.Server);
         Diagnostics.Text = $"{status.Local}\nServer: {status.Server}\n{status.Packets:N0} Pakete pro Sekunde\n" +
             $"{status.Pending:N0} ausstehende Upload-Pakete · {status.Bytes/1048576d:N2} MiB · {status.Sent:N0} bestätigt\n{status.CaptureDecision}\n{status.Error}".TrimEnd();
         DrawLive();

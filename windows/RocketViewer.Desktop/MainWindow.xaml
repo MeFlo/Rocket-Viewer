@@ -58,17 +58,22 @@
           </DockPanel>
         </Border>
       </Grid>
-      <TextBlock Name="TournamentInfo" Text="EU-Turniere werden geladen …" Margin="0,6,0,0"
-                 Foreground="{DynamicResource SecondaryAccent}" FontWeight="SemiBold" TextWrapping="Wrap"
-                 ToolTip="Quelle: RL Garage · Ortszeit dieses PCs · Aktualisierung alle 30 Minuten"/>
+      <WrapPanel Margin="0,6,0,0" ToolTip="RL Garage · Ortszeit dieses PCs · Aktualisierung alle 15 Minuten">
+        <TextBlock Name="TournamentInfo" Text="EU-Turniere werden geladen …" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Name="TournamentClock" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+      </WrapPanel>
       <Grid Margin="0,5,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <TextBlock Name="DirtyLabel" Text="Ungespeichert" Visibility="Collapsed" Foreground="{DynamicResource SecondaryAccent}" Margin="8,0"/>
           <TextBlock MaxWidth="190" TextTrimming="CharacterEllipsis" Text="{Binding Text, ElementName=ReplayServer, StringFormat='Replays · {0}'}" ToolTip="{Binding Text, ElementName=ReplayServer}" Foreground="{DynamicResource Muted}"/>
         </StackPanel>
-        <TextBlock x:Name="HeaderStatus" Text="Einrichtung erforderlich" Foreground="{DynamicResource Muted}"
+        <DockPanel>
+          <TextBlock Name="ServerIndicator" DockPanel.Dock="Left" FontWeight="SemiBold" Margin="0,0,10,0"
+                     Foreground="{DynamicResource SecondaryAccent}" Text="● Server · Einrichtung erforderlich"/>
+          <TextBlock x:Name="HeaderStatus" Text="Einrichtung erforderlich" Foreground="{DynamicResource Muted}"
                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
         <TextBlock Grid.Column="2" x:Name="PartnerTrack" Visibility="Collapsed" Foreground="{DynamicResource Accent}"
                    MaxWidth="310" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
       </Grid>
@@ -660,7 +665,7 @@
               <CheckBox x:Name="PerformanceNotice" Content="Hattrick"/>
             </WrapPanel>
             <WrapPanel>
-              <Button Content="Speichern und starten" Click="SaveSettings"/>
+              <Button Content="Speichern" Click="SaveSettings"/>
               <Button Content="Änderungen verwerfen" Click="DiscardSettings" Margin="8,0"/>
             </WrapPanel>
             <TextBlock x:Name="SettingsResult" TextWrapping="Wrap" Margin="0,4,0,16"/>

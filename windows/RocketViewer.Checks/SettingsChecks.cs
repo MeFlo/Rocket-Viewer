@@ -5,6 +5,12 @@ internal static class SettingsChecks
 {
     internal static void Run()
     {
+        var defaults = new Settings();
+        if (defaults.RequiresRestart(new Settings { LightTheme = true, GoalNotice = false, PixooEnabled = true }) ||
+            !defaults.RequiresRestart(new Settings { GamePort = 49125 }) ||
+            !defaults.RequiresRestart(new Settings { Server = "https://other.example" }) ||
+            !defaults.RequiresRestart(new Settings { Accounts = new() { ["spieler1"] = "Steam|9876|0" } }))
+            throw new Exception("Nur Änderungen an Verbindung oder Erfassung sollen den Client neu starten.");
         string path = Path.GetTempFileName();
         try
         {

@@ -21,7 +21,6 @@ public partial class MainWindow
         };
         http.DefaultRequestHeaders.Authorization = new("Bearer", settings.Token);
         string url = settings.Server.TrimEnd('/') + "/api/now-playing";
-        string partner = settings.NameFor(settings.Player == "spieler1" ? "spieler2" : "spieler1");
         while (!token.IsCancellationRequested)
         {
             int delay = 5;
@@ -30,7 +29,7 @@ public partial class MainWindow
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                if (settings.ShareSpotifyTitle)
+                if (_settings.ShareSpotifyTitle)
                 {
                     var current = await PlayingSpotifyAsync().WaitAsync(TimeSpan.FromSeconds(3), token);
                     var track = current is { } song ? new SharedTrack(song.Title, song.Artist) : null;
@@ -52,7 +51,7 @@ public partial class MainWindow
                 {
                     response.EnsureSuccessStatusCode();
                     other = JsonSerializer.Deserialize<TrackResponse>(await response.Content.ReadAsStringAsync(token))?.track;
-                    status = settings.ShareSpotifyTitle
+                    status = _settings.ShareSpotifyTitle
                         ? "Freigabe aktiv · Nur während der Wiedergabe, auch im Infobereich."
                         : "Dein Titel bleibt lokal.";
                 }
@@ -65,6 +64,7 @@ public partial class MainWindow
             }
             if (token.IsCancellationRequested) return;
             MusicSharingStatus.Text = status;
+            string partner = _settings.NameFor(_settings.Player == "spieler1" ? "spieler2" : "spieler1");
             PartnerTrack.Text = other == null ? "" : $"♫  {partner} · {other.title}" +
                 (string.IsNullOrWhiteSpace(other.artist) ? "" : $" – {other.artist}");
             PartnerTrack.Visibility = other == null ? Visibility.Collapsed : Visibility.Visible;

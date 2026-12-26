@@ -12,7 +12,7 @@ Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt si
 2. Unter **Einstellungen** die bisherige `client.json` importieren oder Spielerslot, HTTPS-Adresse und persönlichen Token eingeben. Für einen entfernten Server die eigene HTTPS-Adresse eintragen. Auf demselben PC gilt die Voreinstellung `http://127.0.0.1:8080`.
 3. Die bisherige Kommandozeilen-Erfassung beenden, bevor die native App im selben Spiel verwendet wird.
 4. Falls die Stats API noch nicht eingerichtet wurde, Rocket League schließen und **Stats API einrichten** verwenden. Bei Bedarf den Ordner mit `TAGame` auswählen. Die vorhandene Konfigurationsdatei wird vor einer Änderung gesichert.
-5. Für **Eigenes Konto auslesen** Rocket League öffnen, in ein Match gehen und den eigenen Anzeigenamen eingeben. Ein erfolgreich erkanntes Konto steht anschließend im Eingabefeld für die PrimaryId. Die Konfiguration mit **Speichern und starten** übernehmen.
+5. Für **Eigenes Konto auslesen** Rocket League öffnen, in ein Match gehen und den eigenen Anzeigenamen eingeben. Ein erfolgreich erkanntes Konto steht anschließend im Eingabefeld für die PrimaryId. Die Konfiguration mit **Speichern** übernehmen.
 
 Für einen ersten Verbindungscheck **Diagnose → Simulation starten** wählen. Über **Serverausfall simulieren** lässt sich der lokale Upload-Puffer prüfen. Simulationsdaten werden auf dem Server getrennt gespeichert. Fenster schließen blendet die App in den Infobereich aus. **Beenden** im Infobereich beendet auch die Erfassung.
 
@@ -30,7 +30,7 @@ Beim ersten Countdown eines echten Matches setzt Rocket Viewer eine pausierte Wi
 
 Wenn Spotify eine Windows-Mediensitzung bereitstellt, zeigt Rocket Viewer oben rechts Titel, Interpret und Pausenstatus. Cover, Fortschritt und Restzeit erscheinen, soweit Spotify die Daten an Windows liefert. Die Anzeige aktualisiert sich jede Sekunde. Der Lautstärkeregler steuert den Spotify-Kanal im Windows-Mixer und ist ohne lokalen Audiokanal deaktiviert. Es ist keine zusätzliche Anmeldung erforderlich. Die App richtet sich an Windows 10 ab Version 2004 und Windows 11.
 
-**Einstellungen → Aktuellen Spotify-Titel und Interpret mit dem anderen Spieler teilen** ist standardmäßig ausgeschaltet. Wer seinen Titel teilen möchte, aktiviert die Option auf seinem PC und wählt **Speichern und starten**. Die andere Person sieht den Titel unterhalb der eigenen Spotify-Anzeige. Das funktioniert auch ohne eigene Freigabe. Die App meldet die laufende Wiedergabe alle fünf Sekunden an den aktualisierten Server, auch im Infobereich. Pausieren entfernt den Titel bei der nächsten Meldung. Bei einem Verbindungsabbruch oder nach dem Abschalten läuft die Freigabe spätestens 15 Sekunden nach der letzten Meldung ab. Der Server hält nur den aktuellen Titel und Interpreten im Arbeitsspeicher. In der Simulation werden keine Titel geteilt.
+**Einstellungen → Aktuellen Spotify-Titel und Interpret mit dem anderen Spieler teilen** ist standardmäßig ausgeschaltet. Wer seinen Titel teilen möchte, aktiviert die Option auf seinem PC und wählt **Speichern**. Die andere Person sieht den Titel unterhalb der eigenen Spotify-Anzeige. Das funktioniert auch ohne eigene Freigabe. Die App meldet die laufende Wiedergabe alle fünf Sekunden an den aktualisierten Server, auch im Infobereich. Pausieren entfernt den Titel bei der nächsten Meldung. Bei einem Verbindungsabbruch oder nach dem Abschalten läuft die Freigabe spätestens 15 Sekunden nach der letzten Meldung ab. Der Server hält nur den aktuellen Titel und Interpreten im Arbeitsspeicher. In der Simulation werden keine Titel geteilt.
 
 ## Live-Prognosen und Arenen
 
@@ -43,7 +43,7 @@ Wenn Spotify eine Windows-Mediensitzung bereitstellt, zeigt Rocket Viewer oben r
 
 Laden beide PCs dieselbe Partie hoch, kann der Server das bestätigte Ergebnis und den Endstand aus der zweiten Aufnahme ergänzen. Das funktioniert auch nach einem verzögerten Upload.
 
-Falls nur ein PC aufzeichnet, tragt auf beiden PCs unter **Einstellungen** jeweils die freiwillig geteilte **PrimaryId des anderen Spielers** ein und wählt **Speichern und starten**. Die IDs bleiben lokal. Erkennt der aufzeichnende PC beide Konten, kann der Server bei bestätigtem Sieger beide Spieler auswerten. Ein späterer eigener Upload ersetzt die ergänzte Zeile. Die persönliche Spielzeit wird aus der eigenen Aufnahme berechnet.
+Falls nur ein PC aufzeichnet, tragt auf beiden PCs unter **Einstellungen** jeweils die freiwillig geteilte **PrimaryId des anderen Spielers** ein und wählt **Speichern**. Die IDs bleiben lokal. Erkennt der aufzeichnende PC beide Konten, kann der Server bei bestätigtem Sieger beide Spieler auswerten. Ein späterer eigener Upload ersetzt die ergänzte Zeile. Die persönliche Spielzeit wird aus der eigenen Aufnahme berechnet.
 
 Bei einem Abbruch ohne bestätigten Sieger bleibt ein Fragezeichen. Der Tooltip zeigt den zuletzt erfassten Spielstand.
 
@@ -124,6 +124,12 @@ Mit beiden Rechnern ein Teamspiel, ein Duell und parallele Matches aufzeichnen. 
 
 ## Divoom Pixoo 16×16
 
-Kopple den Pixoo über die Windows-Bluetooth-Einstellungen und trenne die Handy-App. Aktiviere in Rocket Viewer unter **Einstellungen** den Schalter **Divoom Pixoo 16×16**. Bei mehreren Geräten trägst du den genauen Bluetooth-Namen ein. Wähle **Speichern und starten** und anschließend **Anzeige testen (3 : 2)**.
+Kopple den Pixoo über die Windows-Bluetooth-Einstellungen und trenne die Handy-App. Aktiviere in Rocket Viewer unter **Einstellungen** den Schalter **Divoom Pixoo 16×16**. Bei mehreren Geräten trägst du den genauen Bluetooth-Namen ein. Wähle **Speichern** und anschließend **Anzeige testen (3 : 2)**.
 
 Oben steht Blau, unten Orange. Bei einem Tor steigen Funken in der Teamfarbe auf. Am Ende erscheint kurz ein Pokal mit Konfetti, danach zeigt die Trennlinie die Siegerfarbe. Die Testanzeige spielt beide Animationen ab und kehrt nach etwa drei Sekunden zum letzten lokalen Spielstand zurück, sofern einer vorliegt. Zum Trennen den Schalter ausschalten und speichern. Der Pixoo kann das letzte Bild weiter anzeigen.
+
+### Status und Turniere
+
+Der Serverstatus ist beim Verbindungsaufbau orange, bei bestehender Verbindung grün und bei Fehlern rot. **Speichern** übernimmt Anzeigeoptionen ohne Neustart der Erfassung. Ein Wechsel von Server, Zugangsdaten, Spielerslot, Konten, Stats-API-Port oder Playlist-Zuordnung startet die Erfassung neu.
+
+Die Kopfzeile zeigt den nächsten EU-Termin von [RL Garage](https://rocket-league.com/tournaments) in der Ortszeit des PCs. Der Countdown wechselt 15 Minuten vor Beginn von Blau auf Orange und 5 Minuten vorher auf Rot. Bei Abrufproblemen erscheint ein gespeicherter zukünftiger Termin mit Kennzeichnung. Ohne passenden Termin bleibt der Countdown leer.

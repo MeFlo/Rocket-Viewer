@@ -54,13 +54,15 @@ ArenaChecks.Run();
     Require(Tournament.Next(events, noon.AddMinutes(-1))?.Start == noon, "Turnierzeiten in UTC sortieren");
     Require(Tournament.Next(events, noon)?.Start == noon.AddHours(3), "Nur zukünftige EU-Turniere");
     Require(Tournament.Next(events, noon.AddHours(3)) == null, "Kein abgelaufenes Turnier anzeigen");
-    Require(Tournament.WeeklyEstimate(noon.AddHours(1)).Start == noon.AddHours(3), "Werktag ohne 14-Uhr-Termin");
-    Require(Tournament.WeeklyEstimate(noon.AddHours(5)).Start == noon.AddHours(6), "Werktag mit 18-Uhr-Termin");
-    var saturday = noon.AddDays(3);
-    Require(Tournament.WeeklyEstimate(saturday.AddHours(1)).Start == saturday.AddHours(2), "Wochenendtermin um 14 UTC");
-    Require(Tournament.WeeklyEstimate(saturday.AddHours(5)).Start == saturday.AddHours(7), "Wochenende ohne 18-Uhr-Termin");
-    Require(Tournament.WeeklyEstimate(noon.AddHours(9).ToOffset(TimeSpan.FromHours(5))).Start == noon.AddDays(1).AddHours(1),
-        "Nächster Turniertag trotz lokalem Datumswechsel");
+    var tournament = events.First();
+    Require(tournament.Countdown(noon.AddSeconds(-901)) == ("00:15:01", 0), "Normaler Countdown");
+    Require(tournament.Countdown(noon.AddMinutes(-15)) == ("00:15:00", 15), "15-Minuten-Warnung");
+    Require(tournament.Countdown(noon.AddMinutes(-5)) == ("00:05:00", 5), "5-Minuten-Warnung");
+    Require(tournament.Countdown(noon.AddMilliseconds(-1)).Text == "00:00:01", "Nicht zu früh auf null");
+    Require(tournament.Countdown(noon).Text == "" && Tournament.Next([], noon) == null, "Kein Ersatztermin");
+    Require(tournament.Countdown(noon.AddMinutes(-5).ToOffset(TimeSpan.FromHours(2))).Text == "00:05:00",
+        "Lokale Zeitverschiebung darf Countdown nicht verändern");
+
 }
 
 static void Require(bool expected, string message)

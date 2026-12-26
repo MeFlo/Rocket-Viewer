@@ -30,7 +30,7 @@ Auf einem Windows-x64-PC brauchst du Docker mit Compose und für den Start aus d
    dotnet run --project .\windows\RocketViewer.Desktop -c Release
    ```
 
-3. Unter **Einstellungen** die Serveradresse auf `http://127.0.0.1:8080` setzen, `spieler1` auswählen und den Wert von `RV_TOKEN_PLAYER1` aus deiner `.env` eintragen. **Speichern und starten** wählen. Falls die App nach der PrimaryId fragt, kannst du direkt zur Simulation wechseln. Erst für die echte Aufzeichnung brauchst du diese Konto-ID.
+3. Unter **Einstellungen** die Serveradresse auf `http://127.0.0.1:8080` setzen, `spieler1` auswählen und den Wert von `RV_TOKEN_PLAYER1` aus deiner `.env` eintragen. **Speichern** wählen. Falls die App nach der PrimaryId fragt, kannst du direkt zur Simulation wechseln. Erst für die echte Aufzeichnung brauchst du diese Konto-ID.
 4. Unter **Diagnose** die Simulation starten. Prüfe unter [Verwaltung](http://127.0.0.1:8080/admin) mit deinem [Admin-Passwort](docs/Server.md#admin-passwort), ob simulierte Aufzeichnungen ankommen. Mit **Serverausfall simulieren** kannst du beobachten, wie der Upload-Puffer wächst und nach dem Wiederverbinden geleert wird.
 5. Die Simulation beenden. Für echte Spiele die [Stats API und das eigene Konto einrichten](windows/README.md#start). Für einen zweiten PC brauchst du eine [erreichbare HTTPS-Adresse](docs/Server.md#zugriff-von-einem-zweiten-pc) und den zweiten Spielertoken.
 
