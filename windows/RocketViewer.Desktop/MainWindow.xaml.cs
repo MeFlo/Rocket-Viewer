@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         _tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowDashboard);
         Closing += OnClosing;
         try { if (File.Exists(Settings.Pathname)) _settings = Settings.Read(Settings.Pathname); }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             SettingsResult.Text = "Die gespeicherten Einstellungen konnten nicht gelesen werden.";
         }
@@ -295,7 +295,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            string path = GameSetup.Configure(InstallPath.Text.Trim(), _settings.GamePort);
+            string path = GameSetup.Configure(InstallPath.Text.Trim(), _draft.GamePort);
             SettingsResult.Text = $"Stats API eingerichtet. Rocket League starten.\n{path}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -322,7 +322,7 @@ public partial class MainWindow : Window
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
-            await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{_settings.GamePort}"), timeout.Token);
+            await socket.ConnectAsync(_draft.GameEndpoint, timeout.Token);
             while (await GameCapture.Receive(socket, timeout.Token) is { } packet)
             {
                 if (GameCapture.Str(packet, "Event") != "UpdateState" ||

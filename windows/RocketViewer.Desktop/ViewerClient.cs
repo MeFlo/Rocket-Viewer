@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,7 +20,17 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
 {
     private readonly object _gate = new();
     private readonly List<CaptureRecord> _pending = new(144);
-    private readonly string _scope = Path.Combine(storageRoot ?? Settings.Root, settings.Player, simulation ? "simulation" : "real");
+    private readonly string _scope = Path.Combine(storageRoot ?? Settings.Root, settings.Player,
+        simulation ? "simulation" : "real", DestinationKey(settings));
+    internal string StorageDirectory => _scope;
+
+    private static string DestinationKey(Settings settings)
+    {
+        // Keep account IDs out of paths. Renewing a token must not orphan queued uploads.
+        var server = new Uri(settings.Server).GetLeftPart(UriPartial.Authority);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{server}\n{settings.OwnAccount}")));
+    }
+
     private readonly string _source = simulation ? "simulation" : "real";
     private readonly GameCapture _capture = new(settings);
     private string _local = "Suche Rocket League …", _server = "Verbinde …";
@@ -277,7 +288,9 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
                     checkedVersion = true;
                 }
                 foreach (string file in BatchFiles().Take(5))
-                    { await Upload(http, file, token); Interlocked.Increment(ref _sent); }
+                {
+                    if (await Upload(http, file, token)) Interlocked.Increment(ref _sent);
+                }
                 long now = Environment.TickCount64;
                 if (now - lastLive > 650)
                 {
@@ -334,7 +347,7 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(token)) as JsonObject;
     }
 
-    private static async Task Upload(HttpClient http, string file, CancellationToken token)
+    private static async Task<bool> Upload(HttpClient http, string file, CancellationToken token)
     {
         byte[] data = await File.ReadAllBytesAsync(file, token);
         using var buffer = new MemoryStream();
@@ -343,27 +356,49 @@ internal sealed class ViewerClient(Settings settings, bool simulation, string? s
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         content.Headers.ContentEncoding.Add("gzip");
         using var response = await http.PostAsync("api/batches", content, token);
+        // Only isolate payload failures. A version conflict (409) can resolve after an update.
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge
+            or HttpStatusCode.UnprocessableEntity)
+        {
+            File.Move(file, $"{file}.{(int)response.StatusCode}.rejected");
+            return false;
+        }
         response.EnsureSuccessStatusCode();
         using var batch = JsonDocument.Parse(data);
         var reply = JsonNode.Parse(await response.Content.ReadAsStringAsync(token)) as JsonObject;
         if (!GameCapture.Flag(reply, "committed") || GameCapture.Str(reply, "id") != batch.RootElement.GetProperty("id").GetString())
             throw new InvalidOperationException("Speicherbestätigung ist ungültig");
         File.Delete(file);
+        return true;
     }
 
     private async Task Measure(CancellationToken token)
     {
+        // Older versions wrote directly into the parent directory without destination metadata.
+        var legacy = Path.GetDirectoryName(_scope)!;
         while (!token.IsCancellationRequested)
         {
             await Task.Delay(1000, token);
             long packets = Interlocked.Read(ref _packets);
             long pending=0,bytes=0;
+            int rejected = 0;
+            var error = _error;
             try {
-                foreach(var f in new DirectoryInfo(_scope).EnumerateFiles("*.batch")){pending++;bytes+=f.Length;}
+                if (Directory.EnumerateFiles(legacy, "*.batch").Any())
+                    error = $"Alte Upload-Pakete ohne Server- und Kontozuordnung bleiben lokal.\n{error}".TrimEnd();
+                foreach (var file in new DirectoryInfo(_scope).EnumerateFiles("*.batch*"))
+                {
+                    if (file.Extension == ".rejected") rejected++;
+                    else if (file.Extension == ".batch") { pending++; bytes += file.Length; }
+                }
                 if(new DriveInfo(Path.GetPathRoot(_scope)!).AvailableFreeSpace<1024L*1024*1024)
-                    _error="Weniger als 1 GiB lokaler Speicher frei.";
-            }catch(IOException){_error="Puffergröße vorübergehend unbekannt.";}
-            Status?.Invoke(new ClientStatus(_local, _server, (int)(packets - _rate), pending,bytes,Interlocked.Read(ref _sent), _error, simulation ? null : _capture.Decision));
+                    error = $"Weniger als 1 GiB lokaler Speicher frei.\n{error}".TrimEnd();
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                error = $"Puffergröße vorübergehend unbekannt.\n{error}".TrimEnd();
+            }
+            if (rejected > 0)
+                error = $"Abgelehnte Upload-Pakete: {rejected}. Lokal aufbewahrt in {_scope} (*.rejected, HTTP-Code im Dateinamen).\n{error}".TrimEnd();
+            Status?.Invoke(new ClientStatus(_local, _server, (int)(packets - _rate), pending,bytes,Interlocked.Read(ref _sent), error, simulation ? null : _capture.Decision));
             _rate = packets;
         }
     }

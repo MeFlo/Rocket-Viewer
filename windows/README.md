@@ -16,7 +16,11 @@ Rocket Viewer ist eine C#-Desktop-App mit WPF und .NET 10. Das Fenster lässt si
 
 Für einen ersten Verbindungscheck **Diagnose → Simulation starten** wählen. Über **Serverausfall simulieren** lässt sich der lokale Upload-Puffer prüfen. Simulationsdaten werden auf dem Server getrennt gespeichert. Fenster schließen blendet die App in den Infobereich aus. **Beenden** im Infobereich beendet auch die Erfassung.
 
-Die Windows-Einstellungen und ausstehenden Windows-Uploads liegen unter `%LOCALAPPDATA%\RocketViewer\Windows`. Wenn der bisherige Client noch ausstehende Uploads hat, diesen Puffer zuerst beim bisherigen Client übertragen lassen.
+Die Windows-Einstellungen und ausstehenden Windows-Uploads liegen unter `%LOCALAPPDATA%\RocketViewer\Windows`. Der Upload-Puffer ist nach Spielerslot, Simulation oder Echtbetrieb, Serveradresse und eigener PrimaryId getrennt. Beim Wechsel des Servers oder Kontos bleiben offene Pakete lokal, bis wieder dieselbe Kombination aktiv ist. Du kannst den Spielertoken für dasselbe Konto erneuern.
+
+**Vor einem Update** solltest du ausstehende Uploads mit dem bisherigen Client und den ursprünglichen Einstellungen abschließen. Ältere `.batch`-Dateien direkt unter `spieler1\real`, `spieler2\real` oder dem jeweiligen `simulation`-Ordner enthalten keine eindeutige Server- und Kontozuordnung. Die App lässt sie deshalb unverändert liegen und weist unter **Diagnose** für den jeweiligen Spielerslot und Modus darauf hin. Sie zählen nicht zu den ausstehenden Uploads des aktuellen Kontos.
+
+Bei HTTP 400, 413 oder 422 behält der Client das abgelehnte Paket als `.batch.<HTTP-Code>.rejected` im selben Ordner und überträgt die weiteren Pakete. **Diagnose** zeigt Anzahl und Speicherort. Bei vorübergehenden Verbindungsfehlern versucht der Client den Upload automatisch erneut.
 
 ## Spotify
 

@@ -47,7 +47,16 @@ internal sealed class Settings
     internal static Settings Read(string path)
     {
         var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Json)
-            ?? throw new InvalidDataException("Leere Konfiguration.");
+            ?? throw new JsonException("Leere Konfiguration.");
+        // JSON kann trotz nicht-nullbarer C#-Typen explizite null-Werte enthalten.
+        if (settings.Player is null || settings.Token is null || settings.Server is null ||
+            settings.PixooName is null || settings.Installation is null ||
+            settings.Accounts is null || settings.Accounts.Values.Any(value => value is null) ||
+            settings.PlayerNames is null || settings.PlayerNames.Values.Any(value => value is null) ||
+            settings.VerifiedPlaylists is null || settings.VerifiedPlaylists.Values.Any(value => value is null))
+            throw new JsonException("Die Konfiguration enthält ungültige null-Werte.");
+        if (settings.GamePort is < 1 or > 65535)
+            throw new JsonException("Der lokale Stats-API-Port ist ungültig.");
         if (settings.ConfigurationVersion < 1)
         {
             settings.VerifiedPlaylists.TryAdd(34, "turnier");
@@ -55,6 +64,8 @@ internal sealed class Settings
         }
         return settings;
     }
+
+    internal Uri GameEndpoint => new($"ws://127.0.0.1:{GamePort}");
 
     internal string WidgetLabel(string key) => key switch
     {

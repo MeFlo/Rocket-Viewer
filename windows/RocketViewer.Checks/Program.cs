@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using RocketViewer;
 
 RegressionChecks.Run();
+SettingsChecks.Run();
 {
     Require(!JsonSerializer.Deserialize<Settings>("{}", Settings.Json)!.PixooEnabled, "Pixoo bleibt bei alten Einstellungen aus");
     Require(new Settings { PixooEnabled = true, PixooBrightness = 101 }.Validate(false)!.Contains("Pixoo"), "Pixoo-Helligkeit begrenzen");
@@ -219,6 +220,9 @@ var data = new ConcurrentDictionary<string, JsonNode>();
 server.MapGet("/api/version", () => new { version = 1 });
 server.MapGet("/api/live", () => new { players = System.Array.Empty<object>() });
 server.MapGet("/api/matches", () => new { matches = System.Array.Empty<object>() });
+string rejectedId = Guid.NewGuid().ToString();
+string retryId = Guid.NewGuid().ToString();
+int retryAttempts = 0;
 server.MapPost("/api/batches", async (HttpContext http) =>
 {
     Require(http.Request.Headers.Authorization == "Bearer " + new string('a', 48), "Token fehlt.");
@@ -235,7 +239,12 @@ server.MapPost("/api/batches", async (HttpContext http) =>
         Require(Guid.TryParse(record["sessionId"]!.GetValue<string>(), out _), "Die Session-ID fehlt.");
     }
     string id = batch["id"]!.GetValue<string>();
-    data.TryAdd(id, batch);
+    if (id == rejectedId)
+        http.Response.StatusCode = 422;
+    else if (id == retryId && Interlocked.Increment(ref retryAttempts) == 1)
+        http.Response.StatusCode = 503;
+    else
+        data.TryAdd(id, batch);
     return new { id, committed = true };
 });
 
@@ -523,6 +532,13 @@ using (var playbackTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10
 }
 string directory = Path.Combine(Path.GetTempPath(), "RocketViewer-native-check-" + Guid.NewGuid().ToString("N"));
 var client = new ViewerClient(settings, true, directory);
+var otherServer = new Settings { Server = "https://other.example", Accounts = settings.Accounts, Token = settings.Token };
+var otherAccount = new Settings { Server = settings.Server, Token = settings.Token,
+    Accounts = new() { ["spieler1"] = "Steam|9877|0" } };
+Require(client.StorageDirectory != new ViewerClient(otherServer, true, directory).StorageDirectory &&
+        client.StorageDirectory != new ViewerClient(otherAccount, true, directory).StorageDirectory &&
+        client.StorageDirectory == new ViewerClient(settings, true, directory).StorageDirectory,
+        "Der Offline-Puffer muss stabil und nach Server und Konto getrennt sein.");
 client.ToggleOffline();
 using var cancel = new CancellationTokenSource();
 var running = client.Run(cancel.Token);
@@ -531,9 +547,19 @@ Require(data.IsEmpty, "Simulierter Offline-Modus hat Daten übertragen.");
 var files = Directory.EnumerateFiles(directory, "*.batch", SearchOption.AllDirectories).ToArray();
 Require(files.Length > 0, "Offline-Puffer wurde nicht dauerhaft geschrieben.");
 string storedBatch = JsonNode.Parse(File.ReadAllText(files[0]))!["id"]!.GetValue<string>();
+var sampleBatch = JsonNode.Parse(File.ReadAllText(files[0]))!;
+sampleBatch["id"] = rejectedId;
+string rejectedJson = sampleBatch.ToJsonString();
+File.WriteAllText(Path.Combine(client.StorageDirectory, "000-reject.batch"), rejectedJson);
+sampleBatch["id"] = retryId;
+File.WriteAllText(Path.Combine(client.StorageDirectory, "001-retry.batch"), sampleBatch.ToJsonString());
 client.ToggleOffline();
 for (int i = 0; i < 30 && !data.ContainsKey(storedBatch); i++) await Task.Delay(150);
 Require(data.ContainsKey(storedBatch), "Offline-Paket wurde nicht bestätigt.");
+Require(data.ContainsKey(retryId) && retryAttempts >= 2, "Temporärer Fehler wurde nicht erneut versucht.");
+Require(!data.ContainsKey(rejectedId) &&
+        File.ReadAllText(Directory.GetFiles(client.StorageDirectory, "*.rejected").Single()) == rejectedJson,
+        "Dauerhaft abgelehntes Paket muss unverändert erhalten bleiben.");
 cancel.Cancel();
 await running;
 Console.WriteLine("C#-Erfassung, Datenschutz, Zuschauerfilter, Replay-Sperre, Ereigniszuordnung und Offline-Wiederholung geprüft.");
